@@ -6,6 +6,7 @@
 	"imports": {
 		"#lib": "./src/lib/index.ts",
 		"#lib/model": "./src/lib/model/index.ts",
+		"#lib/logger": "./src/lib/logger.ts",
 		"#lib/assets/*": "./src/lib/assets/*"
 	},
 	"scripts": {
