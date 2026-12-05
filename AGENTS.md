@@ -1,11 +1,5 @@
 # Arcadia AGENTS.md Instructions
 
-Application is currently in prototype stage which means the following:
-
-- We're beelining functionality & MVP first
-- Unit, integration, and E2E tests are totally backburnered for the time being, do not worry about adding test cases yet
-- API is highly subject to change throughout the prototyping phase, hence why adding tests will only result in churn and should be avoided
-
 ## Review
 
 When reviewing the application, be sure to flag typos, code correctness, DRY/KISS violations, and run the following checks:
@@ -20,6 +14,19 @@ When reviewing the application, be sure to flag typos, code correctness, DRY/KIS
 - Web with indexedDB storage backend (Primary focus until MVP)
 - Desktop (Tauri) & mobile (Capacitor)
   - Eventually we'll add a small Rust backend with an sqlite storage backend & LLM proxy for CORS-restricted providers like Nano-GPT
+
+### Core Feature Targets
+
+- Frictionless onboarding: Access the app easily from anywhere on any device with no sign-ups or pop-ups. It should effectively be plug and play.
+- Git-based storage: Character edits, chat history can easily be reverted to previous versions at any time.
+  - Commits are immutable but garbage collected which runs lazily when a ref head is reverted or repo deleted and the commit has nothing else referencing it.
+- Secure device syncing: End-to-end encrypted data synced across devices
+- World simulation from character cards (https://github.com/malfoyslastname/character-card-spec-v2)
+  - Import character cards from other LLM UIs and seamlessly plug them in to character simulation, state, & scheduling system
+- Character states, profiles, and schedules
+  - Characters have their own agendas, daily routines, habits, likes and dislikes
+- Graph node-based locations system
+  - Connections between nodes represent routes such as doorways between rooms or trains, buses, sidewalks between destinations
 
 ### Project Structure
 

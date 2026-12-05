@@ -1,0 +1,111 @@
+/**
+ * Content-addressed git-like storage models.
+ *
+ * Defines Valibot schemas and inferred TypeScript types for repositories,
+ * per-repo branch refs, global commits, structured tree/JSON objects, and
+ * binary blobs used for versioned snapshots and lazy deduplication.
+ */
+
+import * as v from 'valibot';
+
+import { RepoIdSchema, CommitIdSchema, BlobIdSchema, ObjectIdSchema } from './identifier';
+
+/**
+ * Repository metadata tracking the active branch ref.
+ *
+ * Scoped to a single versioned entity (such as a character card or chat
+ * session) while pointing into globally shared commits and objects.
+ */
+export const RepoSchema = v.object({
+	id: RepoIdSchema,
+	headRef: v.pipe(v.string(), v.minLength(1)),
+	createdAt: v.number(),
+	updatedAt: v.number()
+});
+
+/**
+ * Per-repository mutable pointer to a commit.
+ *
+ * Used for active branches (such as `"main"` or a debounced `"draft"` branch)
+ * and uniquely identified within a repository by `(repoId, name)`.
+ */
+export const RefSchema = v.object({
+	repoId: RepoIdSchema,
+	name: v.pipe(v.string(), v.minLength(1)),
+	commitId: v.nullable(CommitIdSchema)
+});
+
+/**
+ * Immutable history node pointing to a root tree object.
+ *
+ * Stored globally so cloned repositories and branches can share history without
+ * duplicating snapshots.
+ */
+export const CommitSchema = v.object({
+	id: CommitIdSchema,
+	parentId: v.nullable(CommitIdSchema),
+	treeId: ObjectIdSchema,
+	createdAt: v.number()
+});
+
+/**
+ * Named child reference inside a tree object.
+ *
+ * Discriminates between nested {@link GitObject} nodes and leaf {@link GitBlob}
+ * assets so garbage collection can traverse the object graph without knowing
+ * domain schemas.
+ */
+export const TreeEntrySchema = v.variant('kind', [
+	v.object({ kind: v.literal('object'), id: ObjectIdSchema }),
+	v.object({ kind: v.literal('blob'), id: BlobIdSchema })
+]);
+
+/**
+ * Immutable content-addressed node in the global object store.
+ *
+ * Either a `'tree'` mapping entry names to child objects/blobs, or a `'json'`
+ * leaf holding serialized domain data.
+ */
+export const GitObjectSchema = v.variant('type', [
+	v.object({
+		type: v.literal('tree'),
+		id: ObjectIdSchema,
+		entries: v.record(v.string(), TreeEntrySchema)
+	}),
+	v.object({
+		type: v.literal('json'),
+		id: ObjectIdSchema,
+		data: v.unknown()
+	})
+]);
+
+/**
+ * Immutable content-addressed binary payload in the global blob store.
+ *
+ * Used for media assets such as character card PNGs so identical bytes are
+ * stored once across commits and cloned repositories.
+ */
+export const GitBlobSchema = v.object({
+	id: BlobIdSchema,
+	mimeType: v.string(),
+	size: v.pipe(v.number(), v.integer(), v.minValue(0)),
+	data: v.instance(Uint8Array)
+});
+
+/** Repository metadata record. */
+export type Repo = v.InferOutput<typeof RepoSchema>;
+
+/** Per-repository mutable branch pointer. */
+export type Ref = v.InferOutput<typeof RefSchema>;
+
+/** Immutable commit snapshot node. */
+export type Commit = v.InferOutput<typeof CommitSchema>;
+
+/** Child reference entry inside a tree {@link GitObject}. */
+export type TreeEntry = v.InferOutput<typeof TreeEntrySchema>;
+
+/** Immutable tree or JSON node in the global object store. */
+export type GitObject = v.InferOutput<typeof GitObjectSchema>;
+
+/** Immutable binary asset in the global blob store. */
+export type GitBlob = v.InferOutput<typeof GitBlobSchema>;

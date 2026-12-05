@@ -4,8 +4,9 @@
 	"private": true,
 	"type": "module",
 	"imports": {
-		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*"
+		"#lib": "./src/lib/index.ts",
+		"#lib/model": "./src/lib/model/index.ts",
+		"#lib/assets/*": "./src/lib/assets/*"
 	},
 	"scripts": {
 		"dev": "vite dev",
@@ -46,5 +47,8 @@
 		"vite": "^8.3.8",
 		"vitest": "^5.1.0",
 		"vitest-browser-svelte": "^3.1.0"
+	},
+	"dependencies": {
+		"valibot": "^1.6.0"
 	}
 }
