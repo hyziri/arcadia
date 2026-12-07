@@ -6,6 +6,8 @@
 		"paths": {
 			"#lib": ["./src/lib/index.ts"],
 			"#lib/model": ["./src/lib/model/index.ts"],
+			"#lib/db": ["./src/lib/db/index.ts"],
+			"#lib/error": ["./src/lib/error.ts"],
 			"#lib/logger": ["./src/lib/logger.ts"],
 			"#lib/assets/*": ["./src/lib/assets/*"]
 		}

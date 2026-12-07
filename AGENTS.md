@@ -17,6 +17,8 @@ When reviewing the application, be sure to flag typos, code correctness, DRY/KIS
 
 ### Core Feature Targets
 
+- Chat-based UI
+  - Regenerate, rewind, and swipe for alternate LLM responses, easily branchable and reversible at any time.
 - Frictionless onboarding: Access the app easily from anywhere on any device with no sign-ups or pop-ups. It should effectively be plug and play.
 - Git-based storage: Character edits, chat history can easily be reverted to previous versions at any time.
   - Commits are immutable but garbage collected which runs lazily when a ref head is reverted or repo deleted and the commit has nothing else referencing it.

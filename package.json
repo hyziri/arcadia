@@ -6,6 +6,8 @@
 	"imports": {
 		"#lib": "./src/lib/index.ts",
 		"#lib/model": "./src/lib/model/index.ts",
+		"#lib/db": "./src/lib/db/index.ts",
+		"#lib/error": "./src/lib/error.ts",
 		"#lib/logger": "./src/lib/logger.ts",
 		"#lib/assets/*": "./src/lib/assets/*"
 	},
@@ -25,7 +27,7 @@
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.65.1",
-		"@sveltejs/adapter-auto": "^8.0.1",
+		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.5",
@@ -50,6 +52,7 @@
 		"vitest-browser-svelte": "^3.1.0"
 	},
 	"dependencies": {
+		"idb": "^8.0.4",
 		"valibot": "^1.6.0"
 	}
 }
