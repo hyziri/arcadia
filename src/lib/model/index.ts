@@ -6,6 +6,7 @@
  */
 
 export {
+	TimestampSchema,
 	RepoSchema,
 	RefSchema,
 	CommitSchema,

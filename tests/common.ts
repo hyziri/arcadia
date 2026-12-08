@@ -6,11 +6,49 @@
  */
 
 import * as v from 'valibot';
+import { openDB } from 'idb';
 
 import { RepoIdSchema, type Ref, type Repo, type RepoId } from '#lib/model';
+import { type ArcadiaDbSchema, type Database } from '#lib/db';
+
+import { DATABASE_VERSION } from '../src/lib/db/database';
+import { runMigrations } from '../src/lib/db/migrations';
 
 /** Default repository ID used across test fixtures. */
-export const DEFAULT_REPO_ID = v.parse(RepoIdSchema, '01950000-0000-7000-8000-000000000001');
+export const DEFAULT_REPO_ID = makeRepoId(1);
+
+/** Handle to an isolated test IndexedDB database and its teardown helper. */
+export interface TestDb {
+	/** Open IndexedDB database instance for the test. */
+	db: Database;
+	/** Closes the database connection and deletes the underlying test database. */
+	cleanup: () => Promise<void>;
+}
+
+/**
+ * Opens an isolated test IndexedDB database using the application's migrations.
+ *
+ * @param prefix - Name prefix to identify test suite.
+ */
+export async function createTestDb(prefix: string): Promise<TestDb> {
+	const name = `${prefix}-${crypto.randomUUID()}`;
+	const db = await openDB<ArcadiaDbSchema>(name, DATABASE_VERSION, {
+		upgrade(database, oldVersion, newVersion, transaction) {
+			runMigrations(oldVersion, newVersion ?? DATABASE_VERSION, {
+				database,
+				transaction
+			});
+		}
+	});
+
+	return {
+		db,
+		async cleanup() {
+			db.close();
+			await deleteTestDb(name);
+		}
+	};
+}
 
 /**
  * Deletes a test IndexedDB database after its connections are closed.
