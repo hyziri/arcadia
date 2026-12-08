@@ -1,30 +1,16 @@
 /**
- * Shared IndexedDB test helpers for browser-based integration tests.
+ * Shared IndexedDB and model fixture helpers for browser-based integration tests.
  *
- * Provides isolated database setup, teardown, and direct record inspection
- * utilities so tests can verify persisted state independently of production
- * repositories.
+ * Provides database teardown utilities and factory functions for constructing
+ * valid `Repo` and `Ref` test fixtures.
  */
 
-/**
- * Opens an isolated IndexedDB database and creates object stores keyed by `'id'`.
- *
- * @param name - Unique database name for the test case.
- * @param storeNames - Object store names to create on initial upgrade.
- * @returns The opened IndexedDB connection.
- */
-export function openTestDb(name: string, storeNames: readonly string[]): Promise<IDBDatabase> {
-	return new Promise((resolve, reject) => {
-		const request = indexedDB.open(name, 1);
-		request.onupgradeneeded = () => {
-			for (const storeName of storeNames) {
-				request.result.createObjectStore(storeName, { keyPath: 'id' });
-			}
-		};
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error ?? new Error('Failed to open test db'));
-	});
-}
+import * as v from 'valibot';
+
+import { RepoIdSchema, type Ref, type Repo, type RepoId } from '#lib/model';
+
+/** Default repository ID used across test fixtures. */
+export const DEFAULT_REPO_ID = v.parse(RepoIdSchema, '01950000-0000-7000-8000-000000000001');
 
 /**
  * Deletes a test IndexedDB database after its connections are closed.
@@ -40,22 +26,39 @@ export function deleteTestDb(name: string): Promise<void> {
 }
 
 /**
- * Reads a single record directly from an IndexedDB store for test assertions.
+ * Builds a deterministic `RepoId` from a numeric index.
  *
- * @param database - Open IndexedDB connection.
- * @param store - Object store name to query.
- * @param key - Primary key of the record to retrieve.
- * @returns The stored record, or `undefined` if no matching key exists.
+ * @param index - Non-negative integer encoded into the final UUID segment.
  */
-export function getRecord<T>(
-	database: IDBDatabase,
-	store: string,
-	key: string
-): Promise<T | undefined> {
-	return new Promise((resolve, reject) => {
-		const tx = database.transaction(store, 'readonly');
-		const req = tx.objectStore(store).get(key);
-		req.onsuccess = () => resolve(req.result as T | undefined);
-		req.onerror = () => reject(req.error ?? new Error('failed to read test record'));
-	});
+export function makeRepoId(index: number): RepoId {
+	return v.parse(RepoIdSchema, `01950000-0000-7000-8000-${String(index).padStart(12, '0')}`);
+}
+
+/**
+ * Creates a `Repo` test fixture with sensible defaults.
+ *
+ * @param overrides - Partial repository fields to override the defaults.
+ */
+export function makeRepo(overrides: Partial<Repo> = {}): Repo {
+	return {
+		id: DEFAULT_REPO_ID,
+		headRef: 'main',
+		createdAt: 1000,
+		updatedAt: 1000,
+		...overrides
+	};
+}
+
+/**
+ * Creates a `Ref` test fixture with sensible defaults.
+ *
+ * @param overrides - Partial ref fields to override the defaults.
+ */
+export function makeRef(overrides: Partial<Ref> = {}): Ref {
+	return {
+		repoId: DEFAULT_REPO_ID,
+		name: 'main',
+		commitId: null,
+		...overrides
+	};
 }

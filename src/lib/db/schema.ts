@@ -19,16 +19,28 @@ import type {
 	RepoId
 } from '#lib/model';
 
+/** IndexedDB object store names for Arcadia's local storage. */
+export const DbStore = {
+	Repos: 'repos',
+	Refs: 'refs',
+	Commits: 'commits',
+	Objects: 'objects',
+	Blobs: 'blobs'
+} as const;
+
+/** Union of valid IndexedDB object store names. */
+export type DbStore = (typeof DbStore)[keyof typeof DbStore];
+
 /** Typed `idb` schema for Arcadia's IndexedDB object stores. */
 export interface ArcadiaDbSchema extends DBSchema {
-	repos: {
+	[DbStore.Repos]: {
 		key: RepoId;
 		value: Repo;
 		indexes: {
 			'by-updated-at': number;
 		};
 	};
-	refs: {
+	[DbStore.Refs]: {
 		key: [RepoId, string];
 		value: Ref;
 		indexes: {
@@ -36,7 +48,7 @@ export interface ArcadiaDbSchema extends DBSchema {
 			'by-commit': CommitId;
 		};
 	};
-	commits: {
+	[DbStore.Commits]: {
 		key: CommitId;
 		value: Commit;
 		indexes: {
@@ -44,11 +56,11 @@ export interface ArcadiaDbSchema extends DBSchema {
 			'by-tree': ObjectId;
 		};
 	};
-	objects: {
+	[DbStore.Objects]: {
 		key: ObjectId;
 		value: GitObject;
 	};
-	blobs: {
+	[DbStore.Blobs]: {
 		key: BlobId;
 		value: GitBlob;
 	};
