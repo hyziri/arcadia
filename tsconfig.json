@@ -2,10 +2,19 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"strict": true,
-		"types": ["$app/types", "node"]
+		"types": ["$app/types", "node"],
+		"paths": {
+			"#lib": ["./src/lib/index.ts"],
+			"#lib/model": ["./src/lib/model/index.ts"],
+			"#lib/db": ["./src/lib/db/index.ts"],
+			"#lib/error": ["./src/lib/error.ts"],
+			"#lib/logger": ["./src/lib/logger.ts"],
+			"#lib/assets/*": ["./src/lib/assets/*"]
+		}
 	},
 	"include": [
 		"src",
+		"tests",
 		"vite.config.ts",
 		"prettier.config.js",
 		"eslint.config.js",

@@ -1,0 +1,49 @@
+/**
+ * Typed domain identifiers.
+ *
+ * Validates that identifier strings are RFC 9562 UUIDv7 values (`RepoId`) or
+ * lowercase SHA-256 hex digests (`CommitId`, `ObjectId`, `BlobId`) and brands
+ * them so they cannot be mixed or constructed from unvalidated strings.
+ */
+
+import * as v from 'valibot';
+
+// Version nibble `7` and RFC variant `[89ab]`.
+const UUID_V7_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+// 64 lowercase hex characters (256-bit SHA-256 digest).
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
+
+/** UUIDv7 identifier for a repository. */
+export const RepoIdSchema = v.pipe(
+	v.string(),
+	v.toLowerCase(),
+	v.regex(UUID_V7_REGEX, 'RepoId must be a valid UUIDv7'),
+	v.brand('RepoId')
+);
+/** SHA-256 hex digest of `{ parentId, treeId, message, createdAt }` for a global commit. */
+export const CommitIdSchema = v.pipe(
+	v.string(),
+	v.regex(SHA256_HEX_REGEX, 'CommitId must be a valid lowercase SHA-256 hex digest'),
+	v.brand('CommitId')
+);
+/** SHA-256 hex digest of a global tree or JSON object. */
+export const ObjectIdSchema = v.pipe(
+	v.string(),
+	v.regex(SHA256_HEX_REGEX, 'ObjectId must be a valid lowercase SHA-256 hex digest'),
+	v.brand('ObjectId')
+);
+/** SHA-256 hex digest of a global binary blob. */
+export const BlobIdSchema = v.pipe(
+	v.string(),
+	v.regex(SHA256_HEX_REGEX, 'BlobId must be a valid lowercase SHA-256 hex digest'),
+	v.brand('BlobId')
+);
+
+/** Branded UUIDv7 identifier for a repo. */
+export type RepoId = v.InferOutput<typeof RepoIdSchema>;
+/** Branded SHA-256 hex digest identifier for a global commit. */
+export type CommitId = v.InferOutput<typeof CommitIdSchema>;
+/** Branded SHA-256 hex digest identifier for a global tree or JSON object. */
+export type ObjectId = v.InferOutput<typeof ObjectIdSchema>;
+/** Branded SHA-256 hex digest identifier for a global binary blob. */
+export type BlobId = v.InferOutput<typeof BlobIdSchema>;
