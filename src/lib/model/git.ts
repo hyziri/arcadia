@@ -45,6 +45,7 @@ export const CommitSchema = v.object({
 	id: CommitIdSchema,
 	parentId: v.nullable(CommitIdSchema),
 	treeId: ObjectIdSchema,
+	message: v.pipe(v.string(), v.minLength(1)),
 	createdAt: v.number()
 });
 

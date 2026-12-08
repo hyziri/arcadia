@@ -20,7 +20,7 @@ export const RepoIdSchema = v.pipe(
 	v.regex(UUID_V7_REGEX, 'RepoId must be a valid UUIDv7'),
 	v.brand('RepoId')
 );
-/** SHA-256 hex digest of `{ parentId, treeId, createdAt }` for a global commit. */
+/** SHA-256 hex digest of `{ parentId, treeId, message, createdAt }` for a global commit. */
 export const CommitIdSchema = v.pipe(
 	v.string(),
 	v.regex(SHA256_HEX_REGEX, 'CommitId must be a valid lowercase SHA-256 hex digest'),
