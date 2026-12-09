@@ -8,7 +8,14 @@
 import * as v from 'valibot';
 import { openDB } from 'idb';
 
-import { RepoIdSchema, type Ref, type Repo, type RepoId } from '#lib/model';
+import {
+	CommitIdSchema,
+	RepoIdSchema,
+	type CommitId,
+	type Ref,
+	type Repo,
+	type RepoId
+} from '#lib/model';
 import { type ArcadiaDbSchema, type Database } from '#lib/db';
 
 import { DATABASE_VERSION } from '../src/lib/db/database';
@@ -70,6 +77,15 @@ export function deleteTestDb(name: string): Promise<void> {
  */
 export function makeRepoId(index: number): RepoId {
 	return v.parse(RepoIdSchema, `01950000-0000-7000-8000-${String(index).padStart(12, '0')}`);
+}
+
+/**
+ * Builds a deterministic `CommitId` from a numeric index.
+ *
+ * @param index - Non-negative integer encoded into the trailing digest digits.
+ */
+export function makeCommitId(index: number): CommitId {
+	return v.parse(CommitIdSchema, String(index).padStart(64, '0'));
 }
 
 /**

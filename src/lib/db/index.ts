@@ -10,7 +10,7 @@ export { getDatabase } from './database';
 export type { Database } from './database';
 
 export { withTransaction, wrapDatabaseError } from './transaction';
-export type { Transaction } from './transaction';
+export type { Transaction, TransactionMode } from './transaction';
 
 export { DbStore } from './schema';
 export type { ArcadiaDbSchema } from './schema';

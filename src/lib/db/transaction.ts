@@ -37,7 +37,7 @@ import { AppError, DatabaseError } from '#lib/error';
 import type { ArcadiaDbSchema } from './schema';
 import type { Database } from './database';
 
-type TransactionMode = 'readonly' | 'readwrite';
+export type TransactionMode = 'readonly' | 'readwrite';
 export type Transaction<
 	Mode extends TransactionMode = TransactionMode,
 	StoreName extends StoreNames<ArcadiaDbSchema> = StoreNames<ArcadiaDbSchema>

@@ -6,3 +6,4 @@
  */
 
 export { RepoRepository } from './repo';
+export { RefRepository } from './ref';
