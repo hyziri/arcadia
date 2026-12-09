@@ -4,7 +4,7 @@ import { RepoRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
 import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
 
-import { createTestDb, DEFAULT_REPO_ID, makeRepo, type TestDb } from '../common';
+import { createTestDb, DEFAULT_REPO_ID, makeRepo, type TestDb } from '../../common';
 
 let testDb: TestDb;
 let db: Database;

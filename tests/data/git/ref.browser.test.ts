@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RefRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
 import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
+import type { CommitId } from '#lib/model';
 
 import { createTestDb, DEFAULT_REPO_ID, makeCommitId, makeRef, type TestDb } from '../../common';
-import type { CommitId } from '#lib/model';
 
 let testDb: TestDb;
 let db: Database;
