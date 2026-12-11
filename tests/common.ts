@@ -10,8 +10,11 @@ import { openDB } from 'idb';
 
 import {
 	CommitIdSchema,
+	ObjectIdSchema,
 	RepoIdSchema,
+	type Commit,
 	type CommitId,
+	type ObjectId,
 	type Ref,
 	type Repo,
 	type RepoId
@@ -23,6 +26,10 @@ import { runMigrations } from '../src/lib/db/migrations';
 
 /** Default repository ID used across test fixtures. */
 export const DEFAULT_REPO_ID = makeRepoId(1);
+/* Default commit ID used across test fixtures. */
+export const DEFAULT_COMMIT_ID = makeCommitId(1);
+/* Default object ID used across test fixtures. */
+export const DEFAULT_OBJECT_ID = makeObjectId(1);
 
 /** Handle to an isolated test IndexedDB database and its teardown helper. */
 export interface TestDb {
@@ -89,6 +96,15 @@ export function makeCommitId(index: number): CommitId {
 }
 
 /**
+ * Builds a deterministic `ObjectId` from a numeric index.
+ *
+ * @param index - Non-negative integer encoded into the trailing digest digits.
+ */
+export function makeObjectId(index: number): ObjectId {
+	return v.parse(ObjectIdSchema, String(index).padStart(64, '0'));
+}
+
+/**
  * Creates a `Repo` test fixture with sensible defaults.
  *
  * @param overrides - Partial repository fields to override the defaults.
@@ -113,6 +129,22 @@ export function makeRef(overrides: Partial<Ref> = {}): Ref {
 		repoId: DEFAULT_REPO_ID,
 		name: 'main',
 		commitId: null,
+		...overrides
+	};
+}
+
+/**
+ * Creates a `Commit` fixture with sensible defaults.
+ *
+ * @param overrides - Partial commit fields to override the defaults.
+ */
+export function makeCommit(overrides: Partial<Commit> = {}): Commit {
+	return {
+		id: DEFAULT_COMMIT_ID,
+		parentId: null,
+		treeId: DEFAULT_OBJECT_ID,
+		message: 'message',
+		createdAt: 1000,
 		...overrides
 	};
 }
