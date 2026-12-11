@@ -7,3 +7,4 @@
 
 export { RepoRepository } from './repo';
 export { RefRepository } from './ref';
+export { CommitRepository } from './commit';
