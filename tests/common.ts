@@ -9,11 +9,14 @@ import * as v from 'valibot';
 import { openDB } from 'idb';
 
 import {
+	BlobIdSchema,
 	CommitIdSchema,
 	ObjectIdSchema,
 	RepoIdSchema,
+	type BlobId,
 	type Commit,
 	type CommitId,
+	type GitBlob,
 	type ObjectId,
 	type Ref,
 	type Repo,
@@ -30,6 +33,8 @@ export const DEFAULT_REPO_ID = makeRepoId(1);
 export const DEFAULT_COMMIT_ID = makeCommitId(1);
 /* Default object ID used across test fixtures. */
 export const DEFAULT_OBJECT_ID = makeObjectId(1);
+/** Default blob ID used across test fixtures */
+export const DEFAULT_BLOB_ID = makeBlobId(1);
 
 /** Handle to an isolated test IndexedDB database and its teardown helper. */
 export interface TestDb {
@@ -105,6 +110,15 @@ export function makeObjectId(index: number): ObjectId {
 }
 
 /**
+ * Builds a deterministic `BlobId` from a numeric index.
+ *
+ * @param index - Non-negative integer encoded into the trailing digest digits.
+ */
+export function makeBlobId(index: number): BlobId {
+	return v.parse(BlobIdSchema, String(index).padStart(64, '0'));
+}
+
+/**
  * Creates a `Repo` test fixture with sensible defaults.
  *
  * @param overrides - Partial repository fields to override the defaults.
@@ -145,6 +159,22 @@ export function makeCommit(overrides: Partial<Commit> = {}): Commit {
 		treeId: DEFAULT_OBJECT_ID,
 		message: 'message',
 		createdAt: 1000,
+		...overrides
+	};
+}
+
+/**
+ * Creates a `GitBlob` fixture with sensible defaults.
+ *
+ * @param overrides - Partial blob fields to override the defaults.
+ */
+export function makeBlob(overrides: Partial<GitBlob> = {}): GitBlob {
+	const data = overrides.data ?? new Uint8Array([1, 2, 3, 4]);
+	return {
+		id: DEFAULT_BLOB_ID,
+		mimeType: 'application/octet-stream',
+		size: data.byteLength,
+		data,
 		...overrides
 	};
 }
