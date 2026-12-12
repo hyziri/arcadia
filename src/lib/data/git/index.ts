@@ -9,3 +9,4 @@ export { BlobRepository } from './blob';
 export { CommitRepository } from './commit';
 export { RefRepository } from './ref';
 export { RepoRepository } from './repo';
+export { ObjectRepository } from './object';

@@ -17,6 +17,7 @@ import {
 	type Commit,
 	type CommitId,
 	type GitBlob,
+	type GitObject,
 	type ObjectId,
 	type Ref,
 	type Repo,
@@ -27,6 +28,17 @@ import { type ArcadiaDbSchema, type Database } from '#lib/db';
 import { DATABASE_VERSION } from '../src/lib/db/database';
 import { runMigrations } from '../src/lib/db/migrations';
 
+/** Handle to an isolated test IndexedDB database and its teardown helper. */
+export interface TestDb {
+	/** Open IndexedDB database instance for the test. */
+	db: Database;
+	/** Closes the database connection and deletes the underlying test database. */
+	cleanup: () => Promise<void>;
+}
+
+type TreeObject = Extract<GitObject, { type: 'tree' }>;
+type JsonObject = Extract<GitObject, { type: 'json' }>;
+
 /** Default repository ID used across test fixtures. */
 export const DEFAULT_REPO_ID = makeRepoId(1);
 /* Default commit ID used across test fixtures. */
@@ -35,14 +47,6 @@ export const DEFAULT_COMMIT_ID = makeCommitId(1);
 export const DEFAULT_OBJECT_ID = makeObjectId(1);
 /** Default blob ID used across test fixtures */
 export const DEFAULT_BLOB_ID = makeBlobId(1);
-
-/** Handle to an isolated test IndexedDB database and its teardown helper. */
-export interface TestDb {
-	/** Open IndexedDB database instance for the test. */
-	db: Database;
-	/** Closes the database connection and deletes the underlying test database. */
-	cleanup: () => Promise<void>;
-}
 
 /**
  * Opens an isolated test IndexedDB database using the application's migrations.
@@ -161,6 +165,43 @@ export function makeCommit(overrides: Partial<Commit> = {}): Commit {
 		createdAt: 1000,
 		...overrides
 	};
+}
+
+/**
+ * Creates a `'tree'` {@link GitObject} fixture with sensible defaults.
+ *
+ * @param overrides - Partial tree object fields to override the defaults.
+ */
+export function makeTreeObject(overrides: Partial<TreeObject> = {}): GitObject {
+	return {
+		type: 'tree',
+		id: DEFAULT_OBJECT_ID,
+		entries: {},
+		...overrides
+	};
+}
+
+/**
+ * Creates a `'json'` {@link GitObject} fixture with sensible defaults.
+ *
+ * @param overrides - Partial JSON object fields to override the defaults.
+ */
+export function makeJsonObject(overrides: Partial<JsonObject> = {}): GitObject {
+	return {
+		type: 'json',
+		id: DEFAULT_OBJECT_ID,
+		data: { name: 'test' },
+		...overrides
+	};
+}
+
+/**
+ * Creates a `GitObject` fixture with sensible defaults (defaults to a `'json'` object).
+ *
+ * @param overrides - Partial object fields to override the defaults.
+ */
+export function makeObject(overrides: Partial<JsonObject> = {}): GitObject {
+	return makeJsonObject(overrides);
 }
 
 /**
