@@ -37,14 +37,12 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails (for example, on a duplicate key).
 	 */
 	async create(ref: Ref, transaction?: Transaction<'readwrite'>): Promise<Ref> {
-		const validated = this.validate(ref);
-		await this.withTransaction('readwrite', transaction, (tx) =>
-			wrapDatabaseError(
-				tx.objectStore(this.storeName).add(validated),
-				`Failed to create ref "${validated.name}" for repo ID "${validated.repoId}"`
-			)
+		return this.createRecord(
+			ref,
+			[ref.repoId, ref.name],
+			transaction,
+			formatRefKey(ref.repoId, ref.name)
 		);
-		return validated;
 	}
 
 	/**
@@ -57,16 +55,7 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
 	async get(repoId: RepoId, refName: string, transaction?: Transaction): Promise<Ref | null> {
-		const row = await this.withTransaction('readonly', transaction, (tx) =>
-			wrapDatabaseError(
-				tx.objectStore(this.storeName).get([repoId, refName]),
-				`Failed to get ref "${refName}" for repo ID "${repoId}"`
-			)
-		);
-		if (row === undefined) {
-			return null;
-		}
-		return this.parseRecord(row, `repo ID: ${repoId}, ref: ${refName}`);
+		return this.getRecord([repoId, refName], transaction, formatRefKey(repoId, refName));
 	}
 
 	/**
@@ -113,11 +102,11 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 		refName: string,
 		transaction?: Transaction<'readwrite'>
 	): Promise<void> {
-		await this.withTransaction('readwrite', transaction, (tx) =>
-			wrapDatabaseError(
-				tx.objectStore(this.storeName).delete([repoId, refName]),
-				`Failed to delete ref "${refName}" for repo ID "${repoId}"`
-			)
-		);
+		return this.deleteRecord([repoId, refName], transaction, formatRefKey(repoId, refName));
 	}
+}
+
+/** Formats a composite `(repoId, refName)` key for error context. */
+function formatRefKey(repoId: RepoId, refName: string): string {
+	return `repoId=${repoId}, ref=${refName}`;
 }

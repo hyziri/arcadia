@@ -93,7 +93,7 @@ describe('CommitRepository', () => {
 			await expect(rejection).rejects.toThrow(/Corrupt commit record/);
 		});
 
-		it(`throws DatabaseError when commit with same ID has different content`, async () => {
+		it('throws DatabaseError when commit with same ID has different data', async () => {
 			const original = makeCommit({ message: 'original' });
 			await commits.create(original);
 
@@ -101,7 +101,7 @@ describe('CommitRepository', () => {
 
 			const rejection = commits.create(duplicate);
 			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/already exists with different content/);
+			await expect(rejection).rejects.toThrow(/already exists with different data/);
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {

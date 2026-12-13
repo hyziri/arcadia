@@ -37,14 +37,7 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails (for example, on a duplicate ID).
 	 */
 	async create(repo: Repo, transaction?: Transaction<'readwrite'>): Promise<Repo> {
-		const validated = this.validate(repo);
-		await this.withTransaction('readwrite', transaction, (tx) =>
-			wrapDatabaseError(
-				tx.objectStore(DbStore.Repos).add(validated),
-				`Failed to create repo "${validated.id}"`
-			)
-		);
-		return validated;
+		return this.createRecord(repo, repo.id, transaction);
 	}
 
 	/**
@@ -56,13 +49,7 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
 	async get(id: RepoId, transaction?: Transaction): Promise<Repo | null> {
-		const row = await this.withTransaction('readonly', transaction, (tx) =>
-			wrapDatabaseError(tx.objectStore(DbStore.Repos).get(id), `Failed to get repo "${id}"`)
-		);
-		if (row === undefined) {
-			return null;
-		}
-		return this.parseRecord(row, id);
+		return this.getRecord(id, transaction);
 	}
 
 	/**
@@ -99,8 +86,6 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB delete fails.
 	 */
 	async delete(id: RepoId, transaction?: Transaction<'readwrite'>): Promise<void> {
-		await this.withTransaction('readwrite', transaction, (tx) =>
-			wrapDatabaseError(tx.objectStore(DbStore.Repos).delete(id), `Failed to delete repo "${id}"`)
-		);
+		return this.deleteRecord(id, transaction);
 	}
 }

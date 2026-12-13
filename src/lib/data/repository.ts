@@ -5,17 +5,21 @@
  * validation, and stored-row validation at the persistence boundary.
  */
 
-import type { StoreNames } from 'idb';
+import type { StoreKey, StoreNames, StoreValue } from 'idb';
 import * as v from 'valibot';
 
 import {
 	withTransaction,
+	wrapDatabaseError,
 	type ArcadiaDbSchema,
 	type Database,
 	type Transaction,
 	type TransactionMode
 } from '#lib/db';
 import { DatabaseError, summarizeIssues, ValidationError } from '#lib/error';
+
+/** Maximum records that can be retrieved at once. */
+const MAX_BATCH_SIZE = 50;
 
 /**
  * Abstract base class for IndexedDB repositories operating on a single object store.
@@ -24,11 +28,17 @@ import { DatabaseError, summarizeIssues, ValidationError } from '#lib/error';
  * boundary for a specific {@link ArcadiaDbSchema} store.
  *
  * @typeParam StoreName - Object store name in {@link ArcadiaDbSchema} managed by the repository.
+ * @typeParam Key - Primary key type for `StoreName` in {@link ArcadiaDbSchema}.
+ * @typeParam Value - Record value type for `StoreName` in {@link ArcadiaDbSchema}.
  */
-export abstract class BaseRepository<StoreName extends StoreNames<ArcadiaDbSchema>> {
+export abstract class BaseRepository<
+	StoreName extends StoreNames<ArcadiaDbSchema>,
+	Key extends StoreKey<ArcadiaDbSchema, StoreName> = StoreKey<ArcadiaDbSchema, StoreName>,
+	Value extends StoreValue<ArcadiaDbSchema, StoreName> = StoreValue<ArcadiaDbSchema, StoreName>
+> {
 	readonly #db: Database;
 	readonly #storeName: StoreName;
-	readonly #schema: v.GenericSchema<unknown, ArcadiaDbSchema[StoreName]['value']>;
+	readonly #schema: v.GenericSchema<unknown, Value>;
 	readonly #entityName: string;
 
 	/**
@@ -42,7 +52,7 @@ export abstract class BaseRepository<StoreName extends StoreNames<ArcadiaDbSchem
 	constructor(
 		db: Database,
 		storeName: StoreName,
-		schema: v.GenericSchema<unknown, ArcadiaDbSchema[StoreName]['value']>,
+		schema: v.GenericSchema<unknown, Value>,
 		entityName: string
 	) {
 		this.#db = db;
@@ -56,6 +66,174 @@ export abstract class BaseRepository<StoreName extends StoreNames<ArcadiaDbSchem
 	 */
 	protected get storeName(): StoreName {
 		return this.#storeName;
+	}
+
+	/**
+	 * Persists a new record.
+	 *
+	 * @param record - Record to create.
+	 * @param key - Primary key of the record.
+	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param keyContext - Key or identifier context included in error messages (defaults to `String(key)`).
+	 * @returns The validated record that was persisted.
+	 * @throws {ValidationError} If `record` fails schema validation.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails (for example, on a duplicate ID).
+	 */
+	protected async createRecord(
+		record: Value,
+		key: Key,
+		transaction?: Transaction<'readwrite'>,
+		keyContext = String(key)
+	): Promise<Value> {
+		const validated = this.validate(record);
+		await this.withTransaction('readwrite', transaction, (tx) =>
+			wrapDatabaseError(
+				tx.objectStore(this.#storeName).add(validated),
+				`Failed to create ${this.#entityName} (${keyContext})`
+			)
+		);
+		return validated;
+	}
+
+	/**
+	 * Persists a new record, or returns the existing record if one with the same key already exists.
+	 *
+	 * @param record - Record to create.
+	 * @param key - Primary key of the record.
+	 * @param isEqual - Predicate comparing an existing record with the validated input on key collision.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @param keyContext - Key or identifier context included in error messages (defaults to `String(key)`).
+	 * @returns The newly persisted or existing validated record.
+	 * @throws {ValidationError} If `record` fails schema validation.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, a stored record fails schema validation, an existing record has different data, or the IndexedDB operation fails.
+	 */
+	protected async createIdempotentRecord(
+		record: Value,
+		key: Key,
+		isEqual: (a: Value, b: Value) => boolean,
+		transaction?: Transaction<'readwrite'>,
+		keyContext = String(key)
+	): Promise<Value> {
+		const validated = this.validate(record);
+
+		return this.withTransaction('readwrite', transaction, async (tx) => {
+			const store = tx.objectStore(this.#storeName);
+			const existing = await wrapDatabaseError(
+				store.get(key),
+				`Failed to get ${this.#entityName} (${keyContext})`
+			);
+
+			if (existing === undefined) {
+				await wrapDatabaseError(
+					store.add(validated),
+					`Failed to create ${this.#entityName} (${keyContext})`
+				);
+				return validated;
+			}
+
+			const existingRecord = this.parseRecord(existing, keyContext);
+
+			if (!isEqual(existingRecord, validated)) {
+				throw new DatabaseError(
+					`${this.#entityName} (${keyContext}) already exists with different data`
+				);
+			}
+
+			return existingRecord;
+		});
+	}
+
+	/**
+	 * Retrieves a record by ID.
+	 *
+	 * @param id - Identifier of the record to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @param keyContext - Key or identifier context included in error messages (defaults to `String(id)`).
+	 * @returns The validated record, or `null` if not found.
+	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	protected async getRecord(
+		id: Key,
+		transaction?: Transaction,
+		keyContext = String(id)
+	): Promise<Value | null> {
+		const row = await this.withTransaction('readonly', transaction, (tx) =>
+			wrapDatabaseError(
+				tx.objectStore(this.#storeName).get(id),
+				`Failed to get ${this.#entityName} (${keyContext})`
+			)
+		);
+		if (row === undefined) {
+			return null;
+		}
+		return this.parseRecord(row, keyContext);
+	}
+
+	/**
+	 * Retrieves a batch of records by IDs.
+	 *
+	 * @param ids - Identifiers of the records to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @param formatKey - Formatter for key context included in error messages (defaults to `String`).
+	 * @returns A map of IDs to validated entries for matching records found (missing IDs are omitted).
+	 * @throws {ValidationError} If the number of unique `ids` exceeds {@link MAX_BATCH_SIZE}.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	protected async getManyRecords(
+		ids: Key[],
+		transaction?: Transaction,
+		formatKey: (id: Key) => string = String
+	): Promise<Map<Key, Value>> {
+		const uniqueIds = [...new Set(ids)];
+		if (uniqueIds.length > MAX_BATCH_SIZE) {
+			throw new ValidationError(
+				`Batch size must not exceed ${MAX_BATCH_SIZE}, got ${uniqueIds.length}`
+			);
+		}
+		if (uniqueIds.length === 0 && !transaction) {
+			return new Map();
+		}
+
+		const rows = await this.withTransaction('readonly', transaction, (tx) => {
+			const store = tx.objectStore(this.#storeName);
+			return Promise.all(
+				uniqueIds.map((id) =>
+					wrapDatabaseError(store.get(id), `Failed to get ${this.#entityName} (${formatKey(id)})`)
+				)
+			);
+		});
+
+		const result = new Map<Key, Value>();
+		for (let i = 0; i < uniqueIds.length; i++) {
+			const row = rows[i];
+			if (row !== undefined) {
+				const id = uniqueIds[i];
+				result.set(id, this.parseRecord(row, formatKey(id)));
+			}
+		}
+
+		return result;
+	}
+
+	/**
+	 * Deletes a record by ID.
+	 *
+	 * @param id - Identifier of the record to delete.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @param keyContext - Key or identifier context included in error messages (defaults to `String(id)`).
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB delete fails.
+	 */
+	protected async deleteRecord(
+		id: Key,
+		transaction?: Transaction<'readwrite'>,
+		keyContext = String(id)
+	): Promise<void> {
+		await this.withTransaction('readwrite', transaction, (tx) =>
+			wrapDatabaseError(
+				tx.objectStore(this.#storeName).delete(id),
+				`Failed to delete ${this.#entityName} (${keyContext})`
+			)
+		);
 	}
 
 	/**
@@ -90,9 +268,7 @@ export abstract class BaseRepository<StoreName extends StoreNames<ArcadiaDbSchem
 	 * @returns The validated record output from the schema.
 	 * @throws {ValidationError} If `record` fails schema validation.
 	 */
-	protected validate(
-		record: ArcadiaDbSchema[StoreName]['value']
-	): ArcadiaDbSchema[StoreName]['value'] {
+	protected validate(record: Value): Value {
 		const result = v.safeParse(this.#schema, record);
 		if (!result.success) {
 			throw new ValidationError(`Invalid ${this.#entityName} record`, {
@@ -110,7 +286,7 @@ export abstract class BaseRepository<StoreName extends StoreNames<ArcadiaDbSchem
 	 * @returns The validated record output from the schema.
 	 * @throws {DatabaseError} If `row` fails schema validation.
 	 */
-	protected parseRecord(row: unknown, keyContext: string): ArcadiaDbSchema[StoreName]['value'] {
+	protected parseRecord(row: unknown, keyContext: string): Value {
 		const result = v.safeParse(this.#schema, row);
 		if (!result.success) {
 			throw new DatabaseError(

@@ -41,40 +41,14 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The newly persisted or existing validated {@link Commit} record.
 	 * @throws {ValidationError} If `commit` fails schema validation or it references itself as its parent.
-	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, stored record fails schema validation, a stored commit with the same ID has different content, or the IndexedDB operation fails.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, stored record fails schema validation, a stored commit with the same ID has different data, or the IndexedDB operation fails.
 	 */
 	async create(commit: Commit, transaction?: Transaction<'readwrite'>): Promise<Commit> {
-		const validated = this.validate(commit);
-
-		if (validated.parentId === validated.id) {
-			throw new ValidationError(`Commit "${validated.id}" cannot reference itself as its parent`);
+		if (commit.parentId === commit.id) {
+			throw new ValidationError(`Commit "${commit.id}" cannot reference itself as its parent`);
 		}
 
-		return this.withTransaction('readwrite', transaction, async (tx) => {
-			const store = tx.objectStore(this.storeName);
-			const existing = await wrapDatabaseError(
-				store.get(validated.id),
-				`Failed to check commit exists "${validated.id}"`
-			);
-
-			if (existing === undefined) {
-				await wrapDatabaseError(store.add(validated), `Failed to create commit "${validated.id}"`);
-				return validated;
-			}
-
-			const existingCommit = this.parseRecord(existing, validated.id);
-
-			if (
-				existingCommit.parentId !== validated.parentId ||
-				existingCommit.treeId !== validated.treeId ||
-				existingCommit.message !== validated.message ||
-				existingCommit.createdAt !== validated.createdAt
-			) {
-				throw new DatabaseError(`Commit "${validated.id}" already exists with different content`);
-			}
-
-			return existingCommit;
-		});
+		return this.createIdempotentRecord(commit, commit.id, commitsEqual, transaction);
 	}
 
 	/**
@@ -86,13 +60,7 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
 	async get(id: CommitId, transaction?: Transaction): Promise<Commit | null> {
-		const row = await this.withTransaction('readonly', transaction, (tx) =>
-			wrapDatabaseError(tx.objectStore(this.storeName).get(id), `Failed to get commit "${id}"`)
-		);
-		if (row === undefined) {
-			return null;
-		}
-		return this.parseRecord(row, id);
+		return this.getRecord(id, transaction);
 	}
 
 	/**
@@ -160,11 +128,16 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB delete fails.
 	 */
 	async delete(id: CommitId, transaction?: Transaction<'readwrite'>): Promise<void> {
-		await this.withTransaction('readwrite', transaction, (tx) =>
-			wrapDatabaseError(
-				tx.objectStore(this.storeName).delete(id),
-				`Failed to delete commit "${id}"`
-			)
-		);
+		return this.deleteRecord(id, transaction);
 	}
+}
+
+/** Returns whether two {@link Commit} records have identical metadata and content. */
+function commitsEqual(a: Commit, b: Commit): boolean {
+	return (
+		a.parentId === b.parentId &&
+		a.treeId === b.treeId &&
+		a.message === b.message &&
+		a.createdAt === b.createdAt
+	);
 }
