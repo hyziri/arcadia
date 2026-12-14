@@ -19,7 +19,7 @@ import {
 import { DatabaseError, NotFoundError, summarizeIssues, ValidationError } from '#lib/error';
 
 /** Maximum records that can be retrieved at once. */
-const MAX_BATCH_SIZE = 50;
+const MAX_BATCH_SIZE = 100;
 
 /**
  * Abstract base class for IndexedDB repositories operating on a single object store.
@@ -335,7 +335,7 @@ export abstract class BaseRepository<
 		const result = v.safeParse(this.#schema, row);
 		if (!result.success) {
 			throw new DatabaseError(
-				`Corrupt ${this.#entityName} record in "${this.#storeName}" (${keyContext})`,
+				`Corrupt ${this.#entityName} record in (${this.#storeName}) (${keyContext})`,
 				{ cause: summarizeIssues(result.issues) }
 			);
 		}

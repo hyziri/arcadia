@@ -199,7 +199,7 @@ describe('BlobRepository', () => {
 		});
 
 		it('throws ValidationError when batch exceeds max batch size', async () => {
-			const ids = Array.from({ length: 51 }, (_, i) => makeBlobId(i));
+			const ids = Array.from({ length: 101 }, (_, i) => makeBlobId(i));
 
 			await expect(blobs.getMany(ids)).rejects.toThrow(ValidationError);
 		});

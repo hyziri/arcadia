@@ -167,7 +167,7 @@ describe('RepoRepository', () => {
 		});
 
 		it('throws ValidationError when batch exceeds max batch size', async () => {
-			const ids = Array.from({ length: 51 }, (_, i) => makeRepoId(i));
+			const ids = Array.from({ length: 101 }, (_, i) => makeRepoId(i));
 
 			await expect(repos.getMany(ids)).rejects.toThrow(ValidationError);
 		});

@@ -207,7 +207,7 @@ describe('CommitRepository', () => {
 			expect(found).toEqual([uncommittedHead, parent]);
 		});
 
-		it.each([0, -1, 1.5, NaN, Infinity, 501])(
+		it.each([0, -1, 1.5, NaN, Infinity, 101])(
 			'throws ValidationError when limit is %s',
 			async (limit) => {
 				await expect(commits.getAncestors(DEFAULT_COMMIT_ID, limit)).rejects.toThrow(

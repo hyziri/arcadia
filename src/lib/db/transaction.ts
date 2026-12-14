@@ -84,7 +84,7 @@ export async function withTransaction<
 		const storeNamesList: DOMStringList = transaction.objectStoreNames;
 		for (const store of stores) {
 			if (!storeNamesList.contains(store)) {
-				throw new DatabaseError(`Supplied transaction does not contain required store "${store}"`);
+				throw new DatabaseError(`Supplied transaction does not contain required store (${store})`);
 			}
 		}
 		// Safe: mode and required store membership were verified above.

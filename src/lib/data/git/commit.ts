@@ -12,9 +12,9 @@ import { CommitSchema, type Commit, type CommitId } from '#lib/model';
 import { BaseRepository } from '../repository';
 
 /** Default limit of commit ancestors to be retrieved. */
-const DEFAULT_ANCESTOR_LIMIT = 50;
+const DEFAULT_ANCESTOR_LIMIT = 25;
 /** Maximum commit ancestors that can be retrieved at once. */
-const MAX_ANCESTOR_LIMIT = 500;
+const MAX_ANCESTOR_LIMIT = 100;
 
 /**
  * Repository for reading and persisting immutable {@link Commit} records in IndexedDB.
@@ -45,7 +45,7 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 	 */
 	async create(commit: Commit, transaction?: Transaction<'readwrite'>): Promise<Commit> {
 		if (commit.parentId === commit.id) {
-			throw new ValidationError(`Commit "${commit.id}" cannot reference itself as its parent`);
+			throw new ValidationError(`Commit (${commit.id}) cannot reference itself as its parent`);
 		}
 
 		return this.createIdempotentRecord(commit, commit.id, commitsEqual, transaction);
@@ -94,19 +94,21 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 
 			while (currentId !== null && ancestors.length < limit) {
 				if (visited.has(currentId)) {
-					throw new DatabaseError(`Cycle detected in commit history at "${currentId}"`);
+					throw new DatabaseError(`Cycle detected in commit history at commit (${currentId})`);
 				}
 				visited.add(currentId);
 
 				const row = await wrapDatabaseError(
 					store.get(currentId),
-					`Failed to get commit "${currentId}"`
+					`Failed to get commit (${currentId})`
 				);
 				if (row === undefined) {
 					if (ancestors.length === 0) {
-						throw new NotFoundError(`Commit "${id}" not found`);
+						throw new NotFoundError(`Commit (${id}) not found`);
 					}
-					throw new DatabaseError(`Missing ancestor commit "${currentId}" in chain for "${id}"`);
+					throw new DatabaseError(
+						`Missing ancestor commit (${currentId}) in chain for commit (${id})`
+					);
 				}
 				const commit = this.parseRecord(row, currentId);
 				ancestors.push(commit);

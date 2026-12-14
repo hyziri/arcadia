@@ -283,7 +283,7 @@ describe('ObjectRepository', () => {
 		});
 
 		it('throws ValidationError when batch exceeds max batch size', async () => {
-			const ids = Array.from({ length: 51 }, (_, i) => makeObjectId(i));
+			const ids = Array.from({ length: 101 }, (_, i) => makeObjectId(i));
 
 			await expect(objects.getMany(ids)).rejects.toThrow(ValidationError);
 		});
