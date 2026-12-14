@@ -52,6 +52,19 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	}
 
 	/**
+	 * Retrieves a batch of {@link Repo} records by IDs.
+	 *
+	 * @param ids - Identifiers of the repos to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A map of {@link RepoId} to validated {@link Repo} records for matching repos found (missing IDs are omitted).
+	 * @throws {ValidationError} If the number of unique `ids` exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getMany(ids: RepoId[], transaction?: Transaction): Promise<Map<RepoId, Repo>> {
+		return this.getManyRecords(ids, transaction);
+	}
+
+	/**
 	 * Updates an existing {@link Repo} record in the `repos` object store.
 	 *
 	 * @param id - Identifier of the repository to update.

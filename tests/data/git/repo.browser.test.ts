@@ -4,7 +4,7 @@ import { RepoRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
 import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
 
-import { createTestDb, DEFAULT_REPO_ID, makeRepo, type TestDb } from '../../common';
+import { createTestDb, DEFAULT_REPO_ID, makeRepo, makeRepoId, type TestDb } from '../../common';
 
 let testDb: TestDb;
 let db: Database;
@@ -106,6 +106,92 @@ describe('RepoRepository', () => {
 					repos.get(DEFAULT_REPO_ID, tx)
 				)
 			).rejects.toThrow(DatabaseError);
+		});
+	});
+
+	describe('getMany', () => {
+		it('returns stored repos when they exist', async () => {
+			const first = makeRepo({ id: makeRepoId(1) });
+			const second = makeRepo({ id: makeRepoId(2) });
+			await Promise.all([first, second].map((r) => db.add(DbStore.Repos, r)));
+
+			await expect(repos.getMany([first.id, second.id])).resolves.toEqual(
+				new Map([
+					[first.id, first],
+					[second.id, second]
+				])
+			);
+		});
+
+		it('deduplicates requested IDs and omits missing repos', async () => {
+			const existing = makeRepo({ id: makeRepoId(1) });
+			const missingId = makeRepoId(2);
+			await db.add(DbStore.Repos, existing);
+
+			await expect(repos.getMany([existing.id, existing.id, missingId])).resolves.toEqual(
+				new Map([[existing.id, existing]])
+			);
+		});
+
+		it('returns empty map when no ids are provided', async () => {
+			const existing = makeRepo();
+			await db.add(DbStore.Repos, existing);
+
+			await expect(repos.getMany([])).resolves.toEqual(new Map());
+		});
+
+		it('returns empty map when no stored repos were found', async () => {
+			const existing = makeRepo({ id: makeRepoId(1) });
+			const missingId = makeRepoId(2);
+			await db.add(DbStore.Repos, existing);
+
+			await expect(repos.getMany([missingId])).resolves.toEqual(new Map());
+		});
+
+		it('reads uncommitted writes within a caller-owned transaction', async () => {
+			const existing = makeRepo({ id: makeRepoId(1) });
+			const uncommitted = makeRepo({ id: makeRepoId(2) });
+			await db.add(DbStore.Repos, existing);
+
+			const found = withTransaction(db, DbStore.Repos, 'readwrite', undefined, async (tx) => {
+				await tx.objectStore(DbStore.Repos).add(uncommitted);
+				return repos.getMany([existing.id, uncommitted.id], tx);
+			});
+
+			await expect(found).resolves.toEqual(
+				new Map([
+					[existing.id, existing],
+					[uncommitted.id, uncommitted]
+				])
+			);
+		});
+
+		it('throws ValidationError when batch exceeds max batch size', async () => {
+			const ids = Array.from({ length: 51 }, (_, i) => makeRepoId(i));
+
+			await expect(repos.getMany(ids)).rejects.toThrow(ValidationError);
+		});
+
+		it('throws DatabaseError when a stored record fails schema validation', async () => {
+			const corrupt = makeRepo({ headRef: '', createdAt: -1, updatedAt: 0 });
+			await db.add(DbStore.Repos, corrupt);
+
+			const rejection = repos.getMany([corrupt.id]);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(/Corrupt repo record/);
+		});
+
+		it('throws DatabaseError when supplied a transaction without the repos store', async () => {
+			const rejection = withTransaction(db, DbStore.Refs, 'readonly', undefined, (tx) =>
+				// getMany still validates a supplied transaction even when ids is empty
+				repos.getMany([], tx)
+			);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(
+				/Supplied transaction does not contain required store/
+			);
 		});
 	});
 
