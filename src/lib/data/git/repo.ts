@@ -5,8 +5,7 @@
  * optional participation in caller-supplied transactions.
  */
 
-import { DbStore, type Database, type Transaction, wrapDatabaseError } from '#lib/db';
-import { NotFoundError } from '#lib/error';
+import { DbStore, type Database, type Transaction } from '#lib/db';
 import { RepoSchema, type Repo, type RepoId } from '#lib/model';
 
 import { BaseRepository } from '../repository';
@@ -55,27 +54,25 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	/**
 	 * Updates an existing {@link Repo} record in the `repos` object store.
 	 *
-	 * @param repo - Repository metadata record to update.
+	 * @param id - Identifier of the repository to update.
+	 * @param patch - Partial repo fields to merge into existing repo.
 	 * @param transaction - Optional existing readwrite transaction to reuse.
 	 * @returns The validated {@link Repo} record that was persisted.
-	 * @throws {ValidationError} If `repo` fails schema validation.
-	 * @throws {NotFoundError} If no existing repo with `repo.id` is found.
+	 * @throws {ValidationError} If `patch` is empty or the merged record fails schema validation.
+	 * @throws {NotFoundError} If no existing repo with `id` is found.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails.
 	 */
-	async update(repo: Repo, transaction?: Transaction<'readwrite'>): Promise<Repo> {
-		const validated = this.validate(repo);
-		await this.withTransaction('readwrite', transaction, async (tx) => {
-			const store = tx.objectStore(DbStore.Repos);
-			const existing = await wrapDatabaseError(
-				store.getKey(validated.id),
-				`Failed to check repo exists "${validated.id}"`
-			);
-			if (existing === undefined) {
-				throw new NotFoundError(`Repo "${validated.id}" not found`);
-			}
-			await wrapDatabaseError(store.put(validated), `Failed to update repo "${validated.id}"`);
-		});
-		return validated;
+	async update(
+		id: RepoId,
+		patch: Partial<Pick<Repo, 'headRef' | 'updatedAt'>>,
+		transaction?: Transaction<'readwrite'>
+	): Promise<Repo> {
+		const safePatch: Partial<Repo> = {
+			...(patch.headRef !== undefined && { headRef: patch.headRef }),
+			...(patch.updatedAt !== undefined && { updatedAt: patch.updatedAt })
+		};
+
+		return this.updateRecord(id, safePatch, transaction);
 	}
 
 	/**

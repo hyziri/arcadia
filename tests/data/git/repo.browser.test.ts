@@ -112,59 +112,74 @@ describe('RepoRepository', () => {
 	describe('update', () => {
 		it('updates an existing repo and returns the updated record', async () => {
 			const initial = makeRepo();
-			await repos.create(initial);
-			const updated = makeRepo({ headRef: 'draft', updatedAt: 2000 });
+			const patch = { headRef: 'draft', updatedAt: 2000 };
+			const expected = { ...initial, ...patch };
+			await db.add(DbStore.Repos, initial);
 
-			const result = await repos.update(updated);
+			const result = repos.update(initial.id, patch);
 
-			expect(result).toEqual(updated);
-			await expect(db.get(DbStore.Repos, updated.id)).resolves.toEqual(updated);
+			await expect(result).resolves.toEqual(expected);
+			await expect(db.get(DbStore.Repos, expected.id)).resolves.toEqual(expected);
 		});
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
 			const initial = makeRepo();
-			await repos.create(initial);
-			const updated = makeRepo({ headRef: 'draft', updatedAt: 2000 });
+			const patch = { headRef: 'draft', updatedAt: 2000 };
+			await db.add(DbStore.Repos, initial);
 
 			await expect(
 				withTransaction(db, DbStore.Repos, 'readwrite', undefined, async (tx) => {
-					await repos.update(updated, tx);
+					await repos.update(initial.id, patch, tx);
 					throw new AbortError('rollback');
 				})
 			).rejects.toThrow(AbortError);
-
 			await expect(db.get(DbStore.Repos, initial.id)).resolves.toEqual(initial);
 		});
 
-		it('throws ValidationError for invalid repo input', async () => {
+		it('throws ValidationError for invalid patch values', async () => {
 			const initial = makeRepo();
-			await repos.create(initial);
-			const invalid = makeRepo({ headRef: '' });
+			const invalid = { headRef: '' };
+			await db.add(DbStore.Repos, initial);
 
-			await expect(repos.update(invalid)).rejects.toThrow(ValidationError);
+			const rejection = repos.update(initial.id, invalid);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/Invalid repo record/);
+			await expect(db.get(DbStore.Repos, initial.id)).resolves.toEqual(initial);
+		});
+
+		it('throws ValidationError for empty patch', async () => {
+			const initial = makeRepo();
+			const empty = {};
+			await db.add(DbStore.Repos, initial);
+
+			const rejection = repos.update(initial.id, empty);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/Update patch.*cannot be empty/);
 			await expect(db.get(DbStore.Repos, initial.id)).resolves.toEqual(initial);
 		});
 
 		it('throws NotFoundError when updating a repo that does not exist', async () => {
-			const missing = makeRepo({ id: DEFAULT_REPO_ID });
+			const missingId = DEFAULT_REPO_ID;
+			const patch = { headRef: 'draft', updatedAt: 2000 };
 
-			await expect(repos.update(missing)).rejects.toThrow(NotFoundError);
-			await expect(db.get(DbStore.Repos, missing.id)).resolves.toBeUndefined();
+			await expect(repos.update(missingId, patch)).rejects.toThrow(NotFoundError);
+			await expect(db.get(DbStore.Repos, missingId)).resolves.toBeUndefined();
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
-			const repo = makeRepo();
-			await repos.create(repo);
+			const existing = makeRepo();
+			const patch = { headRef: 'draft', updatedAt: 2000 };
+			await db.add(DbStore.Repos, existing);
 
 			await expect(
 				withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
-					repos.update(
-						makeRepo({ headRef: 'draft' }),
-						tx as unknown as Parameters<RepoRepository['update']>[1]
-					)
+					repos.update(existing.id, patch, tx as unknown as Parameters<RepoRepository['update']>[2])
 				)
 			).rejects.toThrow(DatabaseError);
+			await expect(db.get(DbStore.Repos, existing.id)).resolves.toEqual(existing);
 		});
 	});
 

@@ -5,7 +5,14 @@ import { DbStore, withTransaction, type Database } from '#lib/db';
 import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
 import type { CommitId } from '#lib/model';
 
-import { createTestDb, DEFAULT_REPO_ID, makeCommitId, makeRef, type TestDb } from '../../common';
+import {
+	createTestDb,
+	DEFAULT_REF_NAME,
+	DEFAULT_REPO_ID,
+	makeCommitId,
+	makeRef,
+	type TestDb
+} from '../../common';
 
 let testDb: TestDb;
 let db: Database;
@@ -112,56 +119,71 @@ describe('RefRepository', () => {
 	describe('update', () => {
 		it('updates an existing ref and returns the updated record', async () => {
 			const initial = makeRef();
-			await refs.create(initial);
-			const updated = makeRef({ commitId: makeCommitId(1) });
+			const newCommitId = makeCommitId(1);
+			const expected = { ...initial, commitId: newCommitId };
+			await db.add(DbStore.Refs, initial);
 
-			const result = await refs.update(updated);
+			const result = refs.update(initial.repoId, initial.name, newCommitId);
 
-			expect(result).toEqual(updated);
-			await expect(db.get(DbStore.Refs, [updated.repoId, updated.name])).resolves.toEqual(updated);
+			await expect(result).resolves.toEqual(expected);
+			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(expected);
 		});
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
 			const initial = makeRef();
-			await refs.create(initial);
-			const updated = makeRef({ commitId: makeCommitId(1) });
+			const newCommitId = makeCommitId(1);
+			await db.add(DbStore.Refs, initial);
 
 			await expect(
 				withTransaction(db, DbStore.Refs, 'readwrite', undefined, async (tx) => {
-					await refs.update(updated, tx);
+					await refs.update(initial.repoId, initial.name, newCommitId, tx);
 					throw new AbortError('rollback');
 				})
 			).rejects.toThrow(AbortError);
-
-			await expect(db.get(DbStore.Refs, [updated.repoId, updated.name])).resolves.toEqual(initial);
+			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(initial);
 		});
 
 		it('throws ValidationError for invalid ref input', async () => {
 			const initial = makeRef();
-			await refs.create(initial);
-			const invalid = makeRef({ commitId: '' as unknown as CommitId });
+			const invalidCommitId = '' as unknown as CommitId;
+			await db.add(DbStore.Refs, initial);
 
-			await expect(refs.update(invalid)).rejects.toThrow(ValidationError);
-			await expect(db.get(DbStore.Refs, [invalid.repoId, invalid.name])).resolves.toEqual(initial);
+			await expect(refs.update(initial.repoId, initial.name, invalidCommitId)).rejects.toThrow(
+				ValidationError
+			);
+			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(initial);
 		});
 
 		it('throws NotFoundError when updating a ref that does not exist', async () => {
-			const missing = makeRef();
+			const missingRepoId = DEFAULT_REPO_ID;
+			const missingRefName = DEFAULT_REF_NAME;
+			const newCommitId = makeCommitId(1);
 
-			await expect(refs.update(missing)).rejects.toThrow(NotFoundError);
-			await expect(db.get(DbStore.Refs, [missing.repoId, missing.name])).resolves.toBeUndefined();
+			await expect(refs.update(missingRepoId, missingRefName, newCommitId)).rejects.toThrow(
+				NotFoundError
+			);
+			await expect(db.get(DbStore.Refs, [missingRepoId, missingRefName])).resolves.toBeUndefined();
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
-			const ref = makeRef();
-			await refs.create(ref);
+			const existing = makeRef();
+			const newCommitId = makeCommitId(1);
+			await db.add(DbStore.Refs, existing);
 
 			await expect(
 				withTransaction(db, DbStore.Refs, 'readonly', undefined, (tx) =>
-					refs.update(ref, tx as unknown as Parameters<RefRepository['update']>[1])
+					refs.update(
+						existing.repoId,
+						existing.name,
+						newCommitId,
+						tx as unknown as Parameters<RefRepository['update']>[3]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
+			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toEqual(
+				existing
+			);
 		});
 	});
 

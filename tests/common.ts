@@ -41,6 +41,8 @@ type JsonObject = Extract<GitObject, { type: 'json' }>;
 
 /** Default repository ID used across test fixtures. */
 export const DEFAULT_REPO_ID = makeRepoId(1);
+/** Default ref name used across test fixtures. */
+export const DEFAULT_REF_NAME = 'main';
 /* Default commit ID used across test fixtures. */
 export const DEFAULT_COMMIT_ID = makeCommitId(1);
 /* Default object ID used across test fixtures. */
@@ -130,7 +132,7 @@ export function makeBlobId(index: number): BlobId {
 export function makeRepo(overrides: Partial<Repo> = {}): Repo {
 	return {
 		id: DEFAULT_REPO_ID,
-		headRef: 'main',
+		headRef: DEFAULT_REF_NAME,
 		createdAt: 1000,
 		updatedAt: 1000,
 		...overrides
@@ -145,7 +147,7 @@ export function makeRepo(overrides: Partial<Repo> = {}): Repo {
 export function makeRef(overrides: Partial<Ref> = {}): Ref {
 	return {
 		repoId: DEFAULT_REPO_ID,
-		name: 'main',
+		name: DEFAULT_REF_NAME,
 		commitId: null,
 		...overrides
 	};

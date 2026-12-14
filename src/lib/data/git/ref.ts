@@ -5,9 +5,8 @@
  * validation and optional participation in caller-supplied transactions.
  */
 
-import { DbStore, type Database, type Transaction, wrapDatabaseError } from '#lib/db';
-import { NotFoundError } from '#lib/error';
-import { RefSchema, type Ref, type RepoId } from '#lib/model';
+import { DbStore, type Database, type Transaction } from '#lib/db';
+import { RefSchema, type CommitId, type Ref, type RepoId } from '#lib/model';
 
 import { BaseRepository } from '../repository';
 
@@ -59,34 +58,29 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	}
 
 	/**
-	 * Updates an existing {@link Ref} record in the `refs` object store.
+	 * Updates the target commit of an existing {@link Ref} record in the `refs` object store.
 	 *
-	 * @param ref - Ref record to update.
+	 * @param repoId - Identifier of the repository the ref to update belongs to.
+	 * @param refName - Name of the ref to update.
+	 * @param commitId - New target commit ID, or `null` to clear the target.
 	 * @param transaction - Optional existing readwrite transaction to reuse.
 	 * @returns The validated {@link Ref} record that was persisted.
-	 * @throws {ValidationError} If `ref` fails schema validation.
-	 * @throws {NotFoundError} If no existing ref for `(ref.repoId, ref.name)` is found.
+	 * @throws {ValidationError} If the merged record fails schema validation.
+	 * @throws {NotFoundError} If no existing ref for `(repoId, refName)` is found.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails.
 	 */
-	async update(ref: Ref, transaction?: Transaction<'readwrite'>): Promise<Ref> {
-		const validated = this.validate(ref);
-		await this.withTransaction('readwrite', transaction, async (tx) => {
-			const store = tx.objectStore(this.storeName);
-			const existing = await wrapDatabaseError(
-				store.getKey([validated.repoId, validated.name]),
-				`Failed to check ref exists "${validated.name}" for repo ID "${validated.repoId}"`
-			);
-			if (existing === undefined) {
-				throw new NotFoundError(
-					`Ref "${validated.name}" not found for repo ID "${validated.repoId}"`
-				);
-			}
-			await wrapDatabaseError(
-				store.put(validated),
-				`Failed to update ref "${validated.name}" for repo ID "${validated.repoId}"`
-			);
-		});
-		return validated;
+	async update(
+		repoId: RepoId,
+		refName: string,
+		commitId: CommitId | null,
+		transaction?: Transaction<'readwrite'>
+	): Promise<Ref> {
+		return this.updateRecord(
+			[repoId, refName],
+			{ commitId },
+			transaction,
+			formatRefKey(repoId, refName)
+		);
 	}
 
 	/**
