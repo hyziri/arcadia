@@ -18,3 +18,6 @@ export type { Repo, Ref, Commit, TreeEntry, GitObject, GitBlob } from './git';
 
 export { RepoIdSchema, CommitIdSchema, ObjectIdSchema, BlobIdSchema } from './identifier';
 export type { RepoId, CommitId, ObjectId, BlobId } from './identifier';
+
+export { beforeCursor, afterCursor } from './pagination';
+export type { BeforeCursor, AfterCursor, KeysetCursor, Page } from './pagination';

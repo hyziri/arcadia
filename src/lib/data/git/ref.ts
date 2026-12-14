@@ -5,10 +5,25 @@
  * validation and optional participation in caller-supplied transactions.
  */
 
-import { DbStore, type Database, type Transaction } from '#lib/db';
-import { RefSchema, type CommitId, type Ref, type RepoId } from '#lib/model';
+import { DbStore, wrapDatabaseError, type Database, type Transaction } from '#lib/db';
+import { ValidationError } from '#lib/error';
+import {
+	afterCursor,
+	beforeCursor,
+	RefSchema,
+	type CommitId,
+	type KeysetCursor,
+	type Page,
+	type Ref,
+	type RepoId
+} from '#lib/model';
 
 import { BaseRepository } from '../repository';
+
+/** Default limit of refs to be retrieved. */
+const DEFAULT_REF_LIMIT = 25;
+/** Maximum refs that can be retrieved at once. */
+const MAX_REF_LIMIT = 100;
 
 /**
  * Repository for reading and persisting {@link Ref} branch pointers in IndexedDB.
@@ -55,6 +70,90 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 */
 	async get(repoId: RepoId, refName: string, transaction?: Transaction): Promise<Ref | null> {
 		return this.getRecord([repoId, refName], transaction, formatRefKey(repoId, refName));
+	}
+
+	/**
+	 * Retrieves a page of {@link Ref} records by repository ID from the `refs` object store.
+	 *
+	 * @param repoId - Identifier of the repository owning the refs.
+	 * @param cursor - Optional pagination cursor to retrieve a page before or after.
+	 * @param limit - Maximum number of refs to retrieve (default: {@link DEFAULT_REF_LIMIT}).
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A page of validated {@link Ref} records with pagination cursors.
+	 * @throws {ValidationError} If `limit` is not an integer between 1 and {@link MAX_REF_LIMIT}.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getPaginated(
+		repoId: RepoId,
+		cursor?: KeysetCursor,
+		limit = DEFAULT_REF_LIMIT,
+		transaction?: Transaction
+	): Promise<Page<Ref>> {
+		if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REF_LIMIT) {
+			throw new ValidationError(
+				`Ref limit must be an integer between 1 and ${MAX_REF_LIMIT}, got ${limit}`
+			);
+		}
+
+		const isBackward = cursor?.direction === 'before';
+		// In IndexedDB key collation, arrays sort after strings, so `[repoId, []]`
+		// is an exact exclusive upper bound for all `[repoId, string]` keys.
+		const range =
+			cursor === undefined
+				? IDBKeyRange.bound([repoId], [repoId, []], false, true)
+				: cursor.direction === 'after'
+					? IDBKeyRange.bound([repoId, cursor.key], [repoId, []], true, true)
+					: IDBKeyRange.bound([repoId], [repoId, cursor.key], false, true);
+
+		const entries = await this.withTransaction('readonly', transaction, async (tx) => {
+			const store = tx.objectStore(this.storeName);
+			const rows: Ref[] = [];
+
+			let dbCursor = await wrapDatabaseError(
+				store.openCursor(range, isBackward ? 'prev' : 'next'),
+				`Failed to list refs for repo (${repoId})`
+			);
+
+			while (dbCursor !== null) {
+				rows.push(this.parseRecord(dbCursor.value, formatRefKey(repoId, dbCursor.primaryKey[1])));
+				if (rows.length > limit) {
+					break;
+				}
+				dbCursor = await wrapDatabaseError(
+					dbCursor.continue(),
+					`Failed to continue listing refs for repo (${repoId})`
+				);
+			}
+
+			return rows;
+		});
+
+		const hasMore = entries.length > limit;
+		if (hasMore) {
+			entries.pop();
+		}
+		if (isBackward) {
+			entries.reverse();
+		}
+
+		if (entries.length === 0) {
+			return { entries, beforeCursor: null, afterCursor: null };
+		}
+
+		const first = entries[0].name;
+		const last = entries[entries.length - 1].name;
+
+		return {
+			entries,
+			beforeCursor: isBackward
+				? hasMore
+					? beforeCursor(first)
+					: null
+				: cursor !== undefined
+					? beforeCursor(first)
+					: null,
+			afterCursor: isBackward ? afterCursor(last) : hasMore ? afterCursor(last) : null
+		};
 	}
 
 	/**
