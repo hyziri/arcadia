@@ -42,10 +42,10 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	}
 
 	/**
-	 * Persists a new {@link Ref} record in the `refs` object store.
+	 * Persists a new {@link Ref} record.
 	 *
 	 * @param ref - Ref record to create.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The validated {@link Ref} record that was persisted.
 	 * @throws {ValidationError} If `ref` fails schema validation.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails (for example, on a duplicate key).
@@ -60,11 +60,11 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	}
 
 	/**
-	 * Retrieves a {@link Ref} record by repository ID and ref name from the `refs` object store.
+	 * Retrieves a {@link Ref} record by repository ID and ref name.
 	 *
 	 * @param repoId - Identifier of the repository owning the ref.
 	 * @param refName - Name of the ref to retrieve.
-	 * @param transaction - Optional existing transaction to reuse.
+	 * @param transaction - Optional caller-owned transaction to use.
 	 * @returns The validated {@link Ref} record, or `null` if not found.
 	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
@@ -73,7 +73,7 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	}
 
 	/**
-	 * Retrieves a page of {@link Ref} records by repository ID from the `refs` object store.
+	 * Retrieves a page of {@link Ref} records by repository ID.
 	 *
 	 * @param repoId - Identifier of the repository owning the refs.
 	 * @param cursor - Optional pagination cursor to retrieve a page before or after.
@@ -157,12 +157,12 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	}
 
 	/**
-	 * Updates the target commit of an existing {@link Ref} record in the `refs` object store.
+	 * Updates the target commit of an existing {@link Ref} record.
 	 *
 	 * @param repoId - Identifier of the repository the ref to update belongs to.
 	 * @param refName - Name of the ref to update.
 	 * @param commitId - New target commit ID, or `null` to clear the target.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The validated {@link Ref} record that was persisted.
 	 * @throws {ValidationError} If the merged record fails schema validation.
 	 * @throws {NotFoundError} If no existing ref for `(repoId, refName)` is found.
@@ -183,11 +183,11 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	}
 
 	/**
-	 * Deletes a {@link Ref} record by repository ID and ref name from the `refs` object store.
+	 * Deletes a {@link Ref} record by repository ID and ref name.
 	 *
 	 * @param repoId - Identifier of the repository owning the ref.
 	 * @param refName - Name of the ref to delete.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB delete fails.
 	 */
 	async delete(

@@ -27,10 +27,10 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	}
 
 	/**
-	 * Persists a new {@link Repo} record in the `repos` object store.
+	 * Persists a new {@link Repo} record.
 	 *
 	 * @param repo - Repository metadata record to create.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The validated {@link Repo} record that was persisted.
 	 * @throws {ValidationError} If `repo` fails schema validation.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB write fails (for example, on a duplicate ID).
@@ -40,10 +40,10 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	}
 
 	/**
-	 * Retrieves a {@link Repo} record by ID from the `repos` object store.
+	 * Retrieves a {@link Repo} record by ID.
 	 *
 	 * @param id - Identifier of the repository to retrieve.
-	 * @param transaction - Optional existing transaction to reuse.
+	 * @param transaction - Optional caller-owned transaction to use.
 	 * @returns The validated {@link Repo} record, or `null` if not found.
 	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
@@ -65,11 +65,11 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	}
 
 	/**
-	 * Updates an existing {@link Repo} record in the `repos` object store.
+	 * Updates an existing {@link Repo} record.
 	 *
 	 * @param id - Identifier of the repository to update.
 	 * @param patch - Partial repo fields to merge into existing repo.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The validated {@link Repo} record that was persisted.
 	 * @throws {ValidationError} If `patch` is empty or the merged record fails schema validation.
 	 * @throws {NotFoundError} If no existing repo with `id` is found.
@@ -89,10 +89,10 @@ export class RepoRepository extends BaseRepository<typeof DbStore.Repos> {
 	}
 
 	/**
-	 * Deletes a {@link Repo} record by ID from the `repos` object store.
+	 * Deletes a {@link Repo} record by ID.
 	 *
 	 * @param id - Identifier of the repository to delete.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or the IndexedDB delete fails.
 	 */
 	async delete(id: RepoId, transaction?: Transaction<'readwrite'>): Promise<void> {

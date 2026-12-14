@@ -57,7 +57,7 @@ export type Transaction<
  * @param db - Open IndexedDB database instance.
  * @param storeNames - Object stores locked by the transaction.
  * @param mode - Transaction mode (`'readonly'` or `'readwrite'`).
- * @param transaction - Optional existing transaction to reuse instead of opening a new one.
+ * @param transaction - Optional caller-owned transaction to use instead of opening a new one.
  * @param work - Synchronous or IDB-request-only callback using the transaction.
  * @returns The value returned by `work` after the transaction commits (or once `work` resolves when reusing `transaction`).
  * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or stores, or if the transaction fails or aborts.

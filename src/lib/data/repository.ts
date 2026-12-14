@@ -73,7 +73,7 @@ export abstract class BaseRepository<
 	 *
 	 * @param record - Record to create.
 	 * @param key - Primary key of the record to create.
-	 * @param transaction - Optional existing readwrite transaction to reuse.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @param keyContext - Key or identifier context included in error messages (defaults to `String(key)`).
 	 * @returns The validated record that was persisted.
 	 * @throws {ValidationError} If `record` fails schema validation.
@@ -170,12 +170,12 @@ export abstract class BaseRepository<
 	}
 
 	/**
-	 * Retrieves a batch of records by IDs.
+	 * Retrieves a batch of records by their primary keys.
 	 *
-	 * @param keys - Primary key of the records to retrieve.
+	 * @param keys - Primary keys of the records to retrieve.
 	 * @param transaction - Optional caller-owned transaction to use.
 	 * @param formatKey - Formatter for key context included in error messages (defaults to `String`).
-	 * @returns A map of IDs to validated entries for matching records found (missing IDs are omitted).
+	 * @returns A map of keys to validated entries for matching records found (missing IDs are omitted).
 	 * @throws {ValidationError} If the number of unique `ids` exceeds {@link MAX_BATCH_SIZE}.
 	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
@@ -220,7 +220,7 @@ export abstract class BaseRepository<
 	 *
 	 * @param key - Primary key of the record to update.
 	 * @param patch - Partial record fields to merge into the existing record.
-	 * @param transaction - Optional caller-owned transaction to use.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @param keyContext - Key or identifier context included in error messages (defaults to `String(key)`).
 	 * @returns The validated record that was updated.
 	 * @throws {ValidationError} If `patch` is empty or the merged record fails schema validation.
@@ -288,7 +288,7 @@ export abstract class BaseRepository<
 	 * `mode` and store and reused directly without creating a new transaction.
 	 *
 	 * @param mode - Transaction mode (`'readonly'` or `'readwrite'`).
-	 * @param transaction - Optional existing transaction to reuse instead of opening a new one.
+	 * @param transaction - Optional caller-owned transaction to use instead of opening a new one.
 	 * @param work - Synchronous or IDB-request-only callback using the transaction.
 	 * @returns The value returned by `work` after the transaction commits (or once `work` resolves when reusing `transaction`).
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, or if the transaction fails or aborts.
