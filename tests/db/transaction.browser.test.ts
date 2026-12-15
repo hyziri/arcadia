@@ -1,54 +1,41 @@
-import { openDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-	DbStore,
-	withTransaction,
-	wrapDatabaseError,
-	type ArcadiaDbSchema,
-	type Database
-} from '#lib/db';
+import { DbStore, withTransaction, wrapDatabaseError, type Database } from '#lib/db';
 import { AppError, DatabaseError } from '#lib/error';
 import { type Repo } from '#lib/model';
 
-import { DEFAULT_REPO_ID, deleteTestDb, makeRef, makeRepo } from '../common';
+import { createTestDb, DEFAULT_REPO_ID, makeRef, makeRepo, type TestDb } from '../common';
 
-let dbName: string;
+let testDb: TestDb;
 let db: Database;
 
 describe('withTransaction', () => {
 	beforeEach(async () => {
-		dbName = `arcadia-tx-test-${crypto.randomUUID()}`;
-		db = await openDB<ArcadiaDbSchema>(dbName, 1, {
-			upgrade(database) {
-				database.createObjectStore(DbStore.Repos, { keyPath: 'id' });
-				database.createObjectStore(DbStore.Refs, { keyPath: ['repoId', 'name'] });
-			}
-		});
+		testDb = await createTestDb('arcadia-transaction-test');
+		db = testDb.db;
 	});
 
 	afterEach(async () => {
-		db.close();
-		await deleteTestDb(dbName);
+		await testDb.cleanup();
 	});
 
 	it('commits writes across stores and resolves with the callback result', async () => {
 		const repo = makeRepo();
 		const ref = makeRef();
 
-		const result = await withTransaction(
-			db,
-			[DbStore.Repos, DbStore.Refs],
-			'readwrite',
-			undefined,
-			async (tx) => {
-				await tx.objectStore(DbStore.Repos).add(repo);
-				await tx.objectStore(DbStore.Refs).add(ref);
-				return 'committed';
-			}
-		);
-
-		expect(result).toBe('committed');
+		await expect(
+			withTransaction(
+				db,
+				[DbStore.Repos, DbStore.Refs],
+				'readwrite',
+				undefined,
+				async (tx) => {
+					await tx.objectStore(DbStore.Repos).add(repo);
+					await tx.objectStore(DbStore.Refs).add(ref);
+					return 'committed';
+				}
+			)
+		).resolves.toBe('committed');
 		await expect(db.get(DbStore.Repos, repo.id)).resolves.toEqual(repo);
 		await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toEqual(ref);
 	});
@@ -57,11 +44,11 @@ describe('withTransaction', () => {
 		const repo = makeRepo();
 		await db.add(DbStore.Repos, repo);
 
-		const record = await withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
-			tx.objectStore(DbStore.Repos).get(repo.id)
-		);
-
-		expect(record).toEqual(repo);
+		await expect(
+			withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+				tx.objectStore(DbStore.Repos).get(repo.id)
+			)
+		).resolves.toEqual(repo);
 	});
 
 	it('rolls back queued writes and propagates AppError subclasses', async () => {
@@ -74,7 +61,6 @@ describe('withTransaction', () => {
 				throw new CustomError('custom error');
 			})
 		).rejects.toThrow(CustomError);
-
 		await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 	});
 
@@ -128,7 +114,6 @@ describe('withTransaction', () => {
 				}
 			)
 		).rejects.toThrow(CustomError);
-
 		await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 	});
 
@@ -136,13 +121,13 @@ describe('withTransaction', () => {
 		const repo = makeRepo();
 		await db.add(DbStore.Repos, repo);
 
-		const record = await withTransaction(db, DbStore.Repos, 'readwrite', undefined, (outerTx) =>
-			withTransaction(db, DbStore.Repos, 'readonly', outerTx, (tx) =>
-				tx.objectStore(DbStore.Repos).get(repo.id)
+		await expect(
+			withTransaction(db, DbStore.Repos, 'readwrite', undefined, (outerTx) =>
+				withTransaction(db, DbStore.Repos, 'readonly', outerTx, (tx) =>
+					tx.objectStore(DbStore.Repos).get(repo.id)
+				)
 			)
-		);
-
-		expect(record).toEqual(repo);
+		).resolves.toEqual(repo);
 	});
 
 	it('rejects with DatabaseError when readwrite work receives a readonly transaction', async () => {
