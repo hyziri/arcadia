@@ -7,6 +7,13 @@ When reviewing the application, be sure to flag typos, code correctness, DRY/KIS
 - npm run check
 - npm run lint
 
+Tests (Choose which one is appropriate for the changes):
+
+- npm run test (Runs all unit & e2e tests)
+- npm run test:unit (Runs only vitest unit tests)
+- npm run test:browser (Runs only vitest browser tests)
+- npm run test:e2e (Runs only playwright e2e tests)
+
 ## Architecture
 
 ### Platform targets:
