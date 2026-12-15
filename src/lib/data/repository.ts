@@ -175,8 +175,8 @@ export abstract class BaseRepository<
 	 * @param keys - Primary keys of the records to retrieve.
 	 * @param transaction - Optional caller-owned transaction to use.
 	 * @param formatKey - Formatter for key context included in error messages (defaults to `String`).
-	 * @returns A map of keys to validated entries for matching records found (missing IDs are omitted).
-	 * @throws {ValidationError} If the number of unique `ids` exceeds {@link MAX_BATCH_SIZE}.
+	 * @returns A map of keys to validated entries for matching records found (missing keys are omitted).
+	 * @throws {ValidationError} If the number of unique `keys` exceeds {@link MAX_BATCH_SIZE}.
 	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
 	protected async getManyRecords(

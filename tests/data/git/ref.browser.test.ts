@@ -36,8 +36,7 @@ describe('RefRepository', () => {
 		it('persists and returns a valid ref record', async () => {
 			const ref = makeRef();
 
-			const created = await refs.create(ref);
-			expect(created).toEqual(ref);
+			await expect(refs.create(ref)).resolves.toEqual(ref);
 			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toEqual(ref);
 		});
 
@@ -51,7 +50,6 @@ describe('RefRepository', () => {
 					throw new AbortError('rollback');
 				})
 			).rejects.toThrow(AbortError);
-
 			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toBeUndefined();
 		});
 
@@ -66,56 +64,71 @@ describe('RefRepository', () => {
 			const ref = makeRef();
 			await refs.create(ref);
 
-			await expect(refs.create(ref)).rejects.toThrow(DatabaseError);
+			const rejection = refs.create(ref);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(/Failed to create ref/);
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
 			const ref = makeRef();
 
-			await expect(
-				withTransaction(db, DbStore.Refs, 'readonly', undefined, (tx) =>
-					refs.create(ref, tx as unknown as Parameters<RefRepository['create']>[1])
-				)
-			).rejects.toThrow(DatabaseError);
+			const rejection = withTransaction(db, DbStore.Refs, 'readonly', undefined, (tx) =>
+				refs.create(ref, tx as unknown as Parameters<RefRepository['create']>[1])
+			);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(
+				/Supplied transaction must be opened in readwrite mode/
+			);
+			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toBeUndefined();
 		});
 	});
 
 	describe('get', () => {
 		it('returns the stored ref when it exists', async () => {
-			const ref = makeRef();
-			await db.add(DbStore.Refs, ref);
+			const existing = makeRef();
+			await db.add(DbStore.Refs, existing);
 
-			await expect(refs.get(ref.repoId, ref.name)).resolves.toEqual(ref);
+			await expect(refs.get(existing.repoId, existing.name)).resolves.toEqual(existing);
 		});
 
 		it('returns null when the ref does not exist', async () => {
-			await expect(refs.get(DEFAULT_REPO_ID, 'refName')).resolves.toBeNull();
+			const missingId = DEFAULT_REPO_ID;
+			const missingRefName = DEFAULT_REF_NAME;
+			await expect(refs.get(missingId, missingRefName)).resolves.toBeNull();
 		});
 
 		it('reads uncommitted writes within a caller-supplied transaction', async () => {
 			const ref = makeRef();
 
-			const found = await withTransaction(db, DbStore.Refs, 'readwrite', undefined, async (tx) => {
-				await refs.create(ref, tx);
+			const found = withTransaction(db, DbStore.Refs, 'readwrite', undefined, async (tx) => {
+				await tx.objectStore(DbStore.Refs).add(ref);
 				return refs.get(ref.repoId, ref.name, tx);
 			});
 
-			expect(found).toEqual(ref);
+			await expect(found).resolves.toEqual(ref);
 		});
 
 		it('throws DatabaseError when the stored record fails schema validation', async () => {
-			const invalid = makeRef({ commitId: '' as unknown as CommitId });
-			await db.put(DbStore.Refs, invalid);
+			const corrupt = makeRef({ commitId: '' as unknown as CommitId });
+			await db.add(DbStore.Refs, corrupt);
 
-			await expect(refs.get(invalid.repoId, invalid.name)).rejects.toThrow(DatabaseError);
+			const rejection = refs.get(corrupt.repoId, corrupt.name);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(/Corrupt ref record/);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the refs store', async () => {
-			await expect(
-				withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
-					refs.get(DEFAULT_REPO_ID, 'refName', tx)
-				)
-			).rejects.toThrow(DatabaseError);
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+				refs.get(DEFAULT_REPO_ID, 'refName', tx)
+			);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(
+				/Supplied transaction does not contain required store/
+			);
 		});
 	});
 
@@ -352,43 +365,52 @@ describe('RefRepository', () => {
 
 	describe('delete', () => {
 		it('removes an existing ref record', async () => {
-			const ref = makeRef();
-			await refs.create(ref);
+			const existing = makeRef();
+			await db.add(DbStore.Refs, existing);
 
-			await refs.delete(ref.repoId, ref.name);
+			await refs.delete(existing.repoId, existing.name);
 
-			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toBeUndefined();
+			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toBeUndefined();
 		});
 
 		it('succeeds idempotently when the ref does not exist', async () => {
-			await expect(refs.delete(DEFAULT_REPO_ID, 'refName')).resolves.toBeUndefined();
+			const repoId = DEFAULT_REPO_ID;
+			const missingRefName = DEFAULT_REF_NAME;
+			await expect(refs.delete(repoId, missingRefName)).resolves.toBeUndefined();
 		});
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
-			const ref = makeRef();
-			await refs.create(ref);
+			const existing = makeRef();
+			await db.add(DbStore.Refs, existing);
 
 			await expect(
 				withTransaction(db, DbStore.Refs, 'readwrite', undefined, async (tx) => {
-					await refs.delete(ref.repoId, ref.name, tx);
+					await refs.delete(existing.repoId, existing.name, tx);
 					throw new AbortError('rollback');
 				})
 			).rejects.toThrow(AbortError);
-
-			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toEqual(ref);
+			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toEqual(
+				existing
+			);
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
-			const ref = makeRef();
-			await refs.create(ref);
+			const existing = makeRef();
+			await db.add(DbStore.Refs, existing);
 
 			await expect(
 				withTransaction(db, DbStore.Refs, 'readonly', undefined, (tx) =>
-					refs.delete(ref.repoId, ref.name, tx as unknown as Parameters<RefRepository['delete']>[2])
+					refs.delete(
+						existing.repoId,
+						existing.name,
+						tx as unknown as Parameters<RefRepository['delete']>[2]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
-			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toEqual(ref);
+			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toEqual(
+				existing
+			);
 		});
 	});
 });

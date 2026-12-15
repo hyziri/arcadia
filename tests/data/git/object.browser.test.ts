@@ -40,24 +40,24 @@ describe('ObjectRepository', () => {
 			await expect(db.get(DbStore.Objects, object.id)).resolves.toEqual(object);
 		});
 
-		it.each<{ label: string; original: GitObject; duplicate: GitObject }>([
+		it.each<{ label: string; existing: GitObject; duplicate: GitObject }>([
 			{
 				label: 'tree',
-				original: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
+				existing: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
 				duplicate: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } })
 			},
 			{
 				label: 'json',
-				original: makeJsonObject({ data: { nested: [1, { a: true }] } }),
+				existing: makeJsonObject({ data: { nested: [1, { a: true }] } }),
 				duplicate: makeJsonObject({ data: { nested: [1, { a: true }] } })
 			}
 		])(
 			'returns existing $label object without overwriting on duplicate object ID',
-			async ({ original, duplicate }) => {
-				await db.add(DbStore.Objects, original);
+			async ({ existing, duplicate }) => {
+				await db.add(DbStore.Objects, existing);
 
-				await expect(objects.create(duplicate)).resolves.toEqual(original);
-				await expect(db.get(DbStore.Objects, original.id)).resolves.toEqual(original);
+				await expect(objects.create(duplicate)).resolves.toEqual(existing);
+				await expect(db.get(DbStore.Objects, existing.id)).resolves.toEqual(existing);
 			}
 		);
 
@@ -92,66 +92,66 @@ describe('ObjectRepository', () => {
 			await expect(rejection).rejects.toThrow(/Corrupt object record/);
 		});
 
-		it.each<{ label: string; original: GitObject; duplicate: GitObject }>([
+		it.each<{ label: string; existing: GitObject; duplicate: GitObject }>([
 			{
 				label: 'different type',
-				original: makeTreeObject(),
+				existing: makeTreeObject(),
 				duplicate: makeJsonObject()
 			},
 			{
 				label: 'tree with different entry count',
-				original: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
+				existing: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
 				duplicate: makeTreeObject({ entries: {} })
 			},
 			{
 				label: 'tree with different entry key',
-				original: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
+				existing: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
 				duplicate: makeTreeObject({ entries: { b: { kind: 'blob', id: DEFAULT_BLOB_ID } } })
 			},
 			{
 				label: 'tree with different entry kind',
-				original: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
+				existing: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
 				duplicate: makeTreeObject({ entries: { a: { kind: 'object', id: DEFAULT_OBJECT_ID } } })
 			},
 			{
 				label: 'tree with different entry id',
-				original: makeTreeObject({ entries: { a: { kind: 'blob', id: makeBlobId(1) } } }),
+				existing: makeTreeObject({ entries: { a: { kind: 'blob', id: makeBlobId(1) } } }),
 				duplicate: makeTreeObject({ entries: { a: { kind: 'blob', id: makeBlobId(2) } } })
 			},
 			{
 				label: 'json with null vs object',
-				original: makeJsonObject({ data: null }),
+				existing: makeJsonObject({ data: null }),
 				duplicate: makeJsonObject({ data: { a: 1 } })
 			},
 			{
 				label: 'json with different array length',
-				original: makeJsonObject({ data: [1, 2] }),
+				existing: makeJsonObject({ data: [1, 2] }),
 				duplicate: makeJsonObject({ data: [1] })
 			},
 			{
 				label: 'json with different array element',
-				original: makeJsonObject({ data: [1, 2] }),
+				existing: makeJsonObject({ data: [1, 2] }),
 				duplicate: makeJsonObject({ data: [1, 3] })
 			},
 			{
 				label: 'json with different object key count',
-				original: makeJsonObject({ data: { a: 1, b: 2 } }),
+				existing: makeJsonObject({ data: { a: 1, b: 2 } }),
 				duplicate: makeJsonObject({ data: { a: 1 } })
 			},
 			{
 				label: 'json with different object key',
-				original: makeJsonObject({ data: { a: 1 } }),
+				existing: makeJsonObject({ data: { a: 1 } }),
 				duplicate: makeJsonObject({ data: { b: 1 } })
 			},
 			{
 				label: 'json with different nested value',
-				original: makeJsonObject({ data: { nested: { a: 1 } } }),
+				existing: makeJsonObject({ data: { nested: { a: 1 } } }),
 				duplicate: makeJsonObject({ data: { nested: { a: 2 } } })
 			}
 		])(
 			'throws DatabaseError when object with same ID has $label',
-			async ({ original, duplicate }) => {
-				await db.add(DbStore.Objects, original);
+			async ({ existing, duplicate }) => {
+				await db.add(DbStore.Objects, existing);
 
 				const rejection = objects.create(duplicate);
 
@@ -161,14 +161,17 @@ describe('ObjectRepository', () => {
 		);
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
+			const object = makeObject();
+
 			const rejection = withTransaction(db, DbStore.Objects, 'readonly', undefined, (tx) =>
-				objects.create(makeObject(), tx as unknown as Parameters<ObjectRepository['create']>[1])
+				objects.create(object, tx as unknown as Parameters<ObjectRepository['create']>[1])
 			);
 
 			await expect(rejection).rejects.toThrow(DatabaseError);
 			await expect(rejection).rejects.toThrow(
 				/Supplied transaction must be opened in readwrite mode/
 			);
+			await expect(db.get(DbStore.Objects, object.id)).resolves.toBeUndefined();
 		});
 	});
 
@@ -191,7 +194,7 @@ describe('ObjectRepository', () => {
 
 			await expect(
 				withTransaction(db, DbStore.Objects, 'readwrite', undefined, async (tx) => {
-					await objects.create(object, tx);
+					await tx.objectStore(DbStore.Objects).add(object);
 					return objects.get(object.id, tx);
 				})
 			).resolves.toEqual(object);

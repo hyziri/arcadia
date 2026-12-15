@@ -31,12 +31,12 @@ describe('BlobRepository', () => {
 		});
 
 		it('returns existing blob without overwriting on duplicate blob ID', async () => {
-			const original = makeBlob();
-			const duplicate = makeBlob({ id: original.id });
-			await db.add(DbStore.Blobs, original);
+			const existing = makeBlob();
+			const duplicate = makeBlob({ id: existing.id });
+			await db.add(DbStore.Blobs, existing);
 
-			await expect(blobs.create(duplicate)).resolves.toEqual(original);
-			await expect(db.get(DbStore.Blobs, original.id)).resolves.toEqual(original);
+			await expect(blobs.create(duplicate)).resolves.toEqual(existing);
+			await expect(db.get(DbStore.Blobs, existing.id)).resolves.toEqual(existing);
 		});
 
 		it('participates in a caller-owned readwrite transaction and rolls back on abort', async () => {
@@ -60,9 +60,9 @@ describe('BlobRepository', () => {
 		});
 
 		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
-			const invalid = makeBlob({ size: -1 });
-			const duplicate = makeBlob({ id: invalid.id });
-			await db.add(DbStore.Blobs, invalid);
+			const corrupt = makeBlob({ size: -1 });
+			const duplicate = makeBlob({ id: corrupt.id });
+			await db.add(DbStore.Blobs, corrupt);
 
 			const rejection = blobs.create(duplicate);
 
@@ -75,9 +75,9 @@ describe('BlobRepository', () => {
 			{ label: 'different bytes of same length', override: { data: new Uint8Array([1, 2, 3, 9]) } },
 			{ label: 'different mimeType', override: { mimeType: 'image/png' } }
 		])('throws DatabaseError when blob with same ID has $label', async ({ override }) => {
-			const original = makeBlob({ data: new Uint8Array([1, 2, 3, 4]) });
-			const duplicate = makeBlob({ id: original.id, ...override });
-			await db.add(DbStore.Blobs, original);
+			const existing = makeBlob({ data: new Uint8Array([1, 2, 3, 4]) });
+			const duplicate = makeBlob({ id: existing.id, ...override });
+			await db.add(DbStore.Blobs, existing);
 
 			const rejection = blobs.create(duplicate);
 
@@ -86,11 +86,17 @@ describe('BlobRepository', () => {
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
-			await expect(
-				withTransaction(db, DbStore.Blobs, 'readonly', undefined, (tx) =>
-					blobs.create(makeBlob(), tx as unknown as Parameters<BlobRepository['create']>[1])
-				)
-			).rejects.toThrow(DatabaseError);
+			const blob = makeBlob();
+
+			const rejection = withTransaction(db, DbStore.Blobs, 'readonly', undefined, (tx) =>
+				blobs.create(blob, tx as unknown as Parameters<BlobRepository['create']>[1])
+			);
+
+			await expect(rejection).rejects.toThrow(DatabaseError);
+			await expect(rejection).rejects.toThrow(
+				/Supplied transaction must be opened in readwrite mode/
+			);
+			await expect(db.get(DbStore.Blobs, blob.id)).resolves.toBeUndefined();
 		});
 	});
 
@@ -103,8 +109,7 @@ describe('BlobRepository', () => {
 		});
 
 		it('returns null when the blob does not exist', async () => {
-			const missingId = makeBlobId(1);
-
+			const missingId = DEFAULT_BLOB_ID;
 			await expect(blobs.get(missingId)).resolves.toBeNull();
 		});
 
@@ -185,12 +190,12 @@ describe('BlobRepository', () => {
 			const uncommitted = makeBlob({ id: makeBlobId(2) });
 			await db.add(DbStore.Blobs, existing);
 
-			const found = await withTransaction(db, DbStore.Blobs, 'readwrite', undefined, async (tx) => {
-				await blobs.create(uncommitted, tx);
-				return blobs.getMany([existing.id, uncommitted.id], tx);
-			});
-
-			expect(found).toEqual(
+			await expect(
+				withTransaction(db, DbStore.Blobs, 'readwrite', undefined, async (tx) => {
+					await blobs.create(uncommitted, tx);
+					return blobs.getMany([existing.id, uncommitted.id], tx);
+				})
+			).resolves.toEqual(
 				new Map([
 					[existing.id, existing],
 					[uncommitted.id, uncommitted]
@@ -200,7 +205,6 @@ describe('BlobRepository', () => {
 
 		it('throws ValidationError when batch exceeds max batch size', async () => {
 			const ids = Array.from({ length: 101 }, (_, i) => makeBlobId(i));
-
 			await expect(blobs.getMany(ids)).rejects.toThrow(ValidationError);
 		});
 

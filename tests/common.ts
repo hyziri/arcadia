@@ -40,15 +40,15 @@ type TreeObject = Extract<GitObject, { type: 'tree' }>;
 type JsonObject = Extract<GitObject, { type: 'json' }>;
 
 /** Default repository ID used across test fixtures. */
-export const DEFAULT_REPO_ID = makeRepoId(1);
+export const DEFAULT_REPO_ID = makeRepoId(0);
 /** Default ref name used across test fixtures. */
 export const DEFAULT_REF_NAME = 'main';
-/* Default commit ID used across test fixtures. */
-export const DEFAULT_COMMIT_ID = makeCommitId(1);
-/* Default object ID used across test fixtures. */
-export const DEFAULT_OBJECT_ID = makeObjectId(1);
-/** Default blob ID used across test fixtures */
-export const DEFAULT_BLOB_ID = makeBlobId(1);
+/** Default commit ID used across test fixtures. */
+export const DEFAULT_COMMIT_ID = makeCommitId(0);
+/** Default object ID used across test fixtures. */
+export const DEFAULT_OBJECT_ID = makeObjectId(0);
+/** Default blob ID used across test fixtures. */
+export const DEFAULT_BLOB_ID = makeBlobId(0);
 
 /**
  * Opens an isolated test IndexedDB database using the application's migrations.
@@ -89,7 +89,7 @@ export function deleteTestDb(name: string): Promise<void> {
 }
 
 /**
- * Builds a deterministic `RepoId` from a numeric index.
+ * Builds a deterministic {@link RepoId} from a numeric index.
  *
  * @param index - Non-negative integer encoded into the final UUID segment.
  */
@@ -98,7 +98,7 @@ export function makeRepoId(index: number): RepoId {
 }
 
 /**
- * Builds a deterministic `CommitId` from a numeric index.
+ * Builds a deterministic {@link CommitId} from a numeric index.
  *
  * @param index - Non-negative integer encoded into the trailing digest digits.
  */
@@ -107,7 +107,7 @@ export function makeCommitId(index: number): CommitId {
 }
 
 /**
- * Builds a deterministic `ObjectId` from a numeric index.
+ * Builds a deterministic {@link ObjectId} from a numeric index.
  *
  * @param index - Non-negative integer encoded into the trailing digest digits.
  */
@@ -116,7 +116,7 @@ export function makeObjectId(index: number): ObjectId {
 }
 
 /**
- * Builds a deterministic `BlobId` from a numeric index.
+ * Builds a deterministic {@link BlobId} from a numeric index.
  *
  * @param index - Non-negative integer encoded into the trailing digest digits.
  */
@@ -125,7 +125,7 @@ export function makeBlobId(index: number): BlobId {
 }
 
 /**
- * Creates a `Repo` test fixture with sensible defaults.
+ * Creates a {@link Repo} test fixture with sensible defaults.
  *
  * @param overrides - Partial repository fields to override the defaults.
  */
@@ -140,7 +140,7 @@ export function makeRepo(overrides: Partial<Repo> = {}): Repo {
 }
 
 /**
- * Creates a `Ref` test fixture with sensible defaults.
+ * Creates a {@link Ref} test fixture with sensible defaults.
  *
  * @param overrides - Partial ref fields to override the defaults.
  */
@@ -154,7 +154,7 @@ export function makeRef(overrides: Partial<Ref> = {}): Ref {
 }
 
 /**
- * Creates a `Commit` fixture with sensible defaults.
+ * Creates a {@link Commit} fixture with sensible defaults.
  *
  * @param overrides - Partial commit fields to override the defaults.
  */
@@ -198,7 +198,7 @@ export function makeJsonObject(overrides: Partial<JsonObject> = {}): GitObject {
 }
 
 /**
- * Creates a `GitObject` fixture with sensible defaults (defaults to a `'json'` object).
+ * Creates a {@link GitObject} fixture with sensible defaults (defaults to a `'json'` object).
  *
  * @param overrides - Partial object fields to override the defaults.
  */
@@ -207,7 +207,7 @@ export function makeObject(overrides: Partial<JsonObject> = {}): GitObject {
 }
 
 /**
- * Creates a `GitBlob` fixture with sensible defaults.
+ * Creates a {@link GitBlob} fixture with sensible defaults.
  *
  * @param overrides - Partial blob fields to override the defaults.
  */
