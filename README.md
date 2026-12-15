@@ -8,9 +8,25 @@ An LLM-driven world simulation frontend UI that can be ran anywhere. Application
 
 - [NodeJS](https://nodejs.org/en/download)
 
-```
+```sh
 npm run dev
 
 # or start the server and open the app in a new browser tab
 npm run dev -- --open
+```
+
+## Tests
+
+```sh
+# To run all unit, browser, & e2e tests
+npm run test
+
+# To run specific tests
+npm run test:unit
+npm run test:browser
+npm run test:e2e
+
+# To watch vitest tests for changes
+npm run test:unit:watch
+npm run test:browser:watch
 ```
