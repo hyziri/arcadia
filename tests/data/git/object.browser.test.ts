@@ -66,7 +66,7 @@ describe('ObjectRepository', () => {
 			const object = makeObject();
 
 			await expect(
-				withTransaction(db, DbStore.Objects, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Objects, 'readwrite', null, async (tx) => {
 					await objects.create(object, tx);
 					throw new AbortError('rollback');
 				})
@@ -165,7 +165,7 @@ describe('ObjectRepository', () => {
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
 			const object = makeObject();
 
-			const rejection = withTransaction(db, DbStore.Objects, 'readonly', undefined, (tx) =>
+			const rejection = withTransaction(db, DbStore.Objects, 'readonly', null, (tx) =>
 				objects.create(object, tx as unknown as Parameters<ObjectRepository['create']>[1])
 			);
 
@@ -195,7 +195,7 @@ describe('ObjectRepository', () => {
 			const object = makeObject();
 
 			await expect(
-				withTransaction(db, DbStore.Objects, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Objects, 'readwrite', null, async (tx) => {
 					await tx.objectStore(DbStore.Objects).add(object);
 					return objects.get(object.id, tx);
 				})
@@ -213,7 +213,7 @@ describe('ObjectRepository', () => {
 		});
 
 		it('throws DatabaseError when supplied a transaction without the objects store', async () => {
-			const rejection = withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				objects.get(DEFAULT_OBJECT_ID, tx)
 			);
 
@@ -272,7 +272,7 @@ describe('ObjectRepository', () => {
 				db,
 				DbStore.Objects,
 				'readwrite',
-				undefined,
+				null,
 				async (tx) => {
 					await tx.objectStore(DbStore.Objects).add(uncommitted);
 					return objects.getMany([existing.id, uncommitted.id], tx);
@@ -304,7 +304,7 @@ describe('ObjectRepository', () => {
 		});
 
 		it('throws DatabaseError when supplied a transaction without the objects store', async () => {
-			const rejection = withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				// getMany still validates a supplied transaction even when ids is empty
 				objects.getMany([], tx)
 			);
@@ -338,7 +338,7 @@ describe('ObjectRepository', () => {
 			await db.add(DbStore.Objects, existing);
 
 			await expect(
-				withTransaction(db, DbStore.Objects, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Objects, 'readwrite', null, async (tx) => {
 					await objects.delete(existing.id, tx);
 					throw new AbortError('rollback');
 				})
@@ -351,7 +351,7 @@ describe('ObjectRepository', () => {
 			await db.add(DbStore.Objects, existing);
 
 			await expect(
-				withTransaction(db, DbStore.Objects, 'readonly', undefined, (tx) =>
+				withTransaction(db, DbStore.Objects, 'readonly', null, (tx) =>
 					objects.delete(
 						existing.id,
 						tx as unknown as Parameters<ObjectRepository['delete']>[1]

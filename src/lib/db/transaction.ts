@@ -20,7 +20,7 @@
  * 	repo: Repo,
  * 	transaction?: Transaction<'readwrite'>
  * ) {
- * 	return withTransaction(db, DbStore.Repos, 'readwrite', transaction, (tx) =>
+ * 	return withTransaction(db, DbStore.Repos, 'readwrite', transaction ?? null, (tx) =>
  * 		wrapDatabaseError(
  * 			tx.objectStore(DbStore.Repos).put(repo),
  * 			`Failed to save repo "${repo.id}"`
@@ -72,7 +72,7 @@ export async function withTransaction<
 	db: Database,
 	storeNames: StoreName | StoreName[],
 	mode: Mode,
-	transaction: Transaction<TxMode, TxStore> | undefined,
+	transaction: Transaction<TxMode, TxStore> | null,
 	work: (tx: Transaction<Mode, StoreName>) => Promise<T> | T
 ): Promise<T> {
 	const stores: StoreName[] = Array.isArray(storeNames) ? storeNames : [storeNames];

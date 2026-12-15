@@ -50,7 +50,7 @@ describe('CommitRepository', () => {
 			const commit = makeCommit();
 
 			await expect(
-				withTransaction(db, DbStore.Commits, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Commits, 'readwrite', null, async (tx) => {
 					await commits.create(commit, tx);
 					throw new AbortError('rollback');
 				})
@@ -104,7 +104,7 @@ describe('CommitRepository', () => {
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
 			const commit = makeCommit();
 
-			const rejection = withTransaction(db, DbStore.Commits, 'readonly', undefined, (tx) =>
+			const rejection = withTransaction(db, DbStore.Commits, 'readonly', null, (tx) =>
 				commits.create(commit, tx as unknown as Parameters<CommitRepository['create']>[1])
 			);
 
@@ -133,7 +133,7 @@ describe('CommitRepository', () => {
 			const commit = makeCommit();
 
 			await expect(
-				withTransaction(db, DbStore.Commits, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Commits, 'readwrite', null, async (tx) => {
 					await tx.objectStore(DbStore.Commits).add(commit);
 					return commits.get(commit.id, tx);
 				})
@@ -151,7 +151,7 @@ describe('CommitRepository', () => {
 		});
 
 		it('throws DatabaseError when supplied a transaction without the commits store', async () => {
-			const rejection = withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				commits.get(DEFAULT_COMMIT_ID, tx)
 			);
 
@@ -194,7 +194,7 @@ describe('CommitRepository', () => {
 			await db.add(DbStore.Commits, parent);
 
 			await expect(
-				withTransaction(db, DbStore.Commits, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Commits, 'readwrite', null, async (tx) => {
 					await tx.objectStore(DbStore.Commits).add(uncommittedHead);
 					return commits.getAncestors(uncommittedHead.id, undefined, tx);
 				})
@@ -245,7 +245,7 @@ describe('CommitRepository', () => {
 		});
 
 		it('throws DatabaseError when supplied a transaction without the commits store', async () => {
-			const rejection = withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				commits.getAncestors(DEFAULT_COMMIT_ID, undefined, tx)
 			);
 
@@ -277,7 +277,7 @@ describe('CommitRepository', () => {
 			await db.add(DbStore.Commits, existing);
 
 			await expect(
-				withTransaction(db, DbStore.Commits, 'readwrite', undefined, async (tx) => {
+				withTransaction(db, DbStore.Commits, 'readwrite', null, async (tx) => {
 					await commits.delete(existing.id, tx);
 					throw new AbortError('rollback');
 				})
@@ -290,7 +290,7 @@ describe('CommitRepository', () => {
 			await db.add(DbStore.Commits, existing);
 
 			await expect(
-				withTransaction(db, DbStore.Commits, 'readonly', undefined, (tx) =>
+				withTransaction(db, DbStore.Commits, 'readonly', null, (tx) =>
 					commits.delete(
 						existing.id,
 						tx as unknown as Parameters<CommitRepository['delete']>[1]
