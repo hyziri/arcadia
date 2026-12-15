@@ -24,17 +24,11 @@ describe('withTransaction', () => {
 		const ref = makeRef();
 
 		await expect(
-			withTransaction(
-				db,
-				[DbStore.Repos, DbStore.Refs],
-				'readwrite',
-				undefined,
-				async (tx) => {
-					await tx.objectStore(DbStore.Repos).add(repo);
-					await tx.objectStore(DbStore.Refs).add(ref);
-					return 'committed';
-				}
-			)
+			withTransaction(db, [DbStore.Repos, DbStore.Refs], 'readwrite', null, async (tx) => {
+				await tx.objectStore(DbStore.Repos).add(repo);
+				await tx.objectStore(DbStore.Refs).add(ref);
+				return 'committed';
+			})
 		).resolves.toBe('committed');
 		await expect(db.get(DbStore.Repos, repo.id)).resolves.toEqual(repo);
 		await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toEqual(ref);
@@ -45,7 +39,7 @@ describe('withTransaction', () => {
 		await db.add(DbStore.Repos, repo);
 
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
+			withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				tx.objectStore(DbStore.Repos).get(repo.id)
 			)
 		).resolves.toEqual(repo);
@@ -56,7 +50,7 @@ describe('withTransaction', () => {
 		const repo = makeRepo();
 
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readwrite', undefined, async (tx) => {
+			withTransaction(db, DbStore.Repos, 'readwrite', null, async (tx) => {
 				await tx.objectStore(DbStore.Repos).add(repo);
 				throw new CustomError('custom error');
 			})
@@ -68,7 +62,7 @@ describe('withTransaction', () => {
 		const repo = makeRepo();
 
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readwrite', undefined, (tx) => {
+			withTransaction(db, DbStore.Repos, 'readwrite', null, (tx) => {
 				void tx
 					.objectStore(DbStore.Repos)
 					.add(repo)
@@ -83,7 +77,7 @@ describe('withTransaction', () => {
 		const repo = makeRepo();
 
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) => {
+			withTransaction(db, DbStore.Repos, 'readonly', null, (tx) => {
 				const store = tx.objectStore(DbStore.Repos) as unknown as {
 					add(value: Repo): Promise<unknown>;
 				};
@@ -102,7 +96,7 @@ describe('withTransaction', () => {
 				db,
 				[DbStore.Repos, DbStore.Refs],
 				'readwrite',
-				undefined,
+				null,
 				async (outerTx) => {
 					await withTransaction(db, DbStore.Repos, 'readwrite', outerTx, (innerTx) =>
 						innerTx.objectStore(DbStore.Repos).put(repo)
@@ -122,7 +116,7 @@ describe('withTransaction', () => {
 		await db.add(DbStore.Repos, repo);
 
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readwrite', undefined, (outerTx) =>
+			withTransaction(db, DbStore.Repos, 'readwrite', null, (outerTx) =>
 				withTransaction(db, DbStore.Repos, 'readonly', outerTx, (tx) =>
 					tx.objectStore(DbStore.Repos).get(repo.id)
 				)
@@ -134,7 +128,7 @@ describe('withTransaction', () => {
 		const repo = makeRepo();
 
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readonly', undefined, (readonlyTx) =>
+			withTransaction(db, DbStore.Repos, 'readonly', null, (readonlyTx) =>
 				withTransaction(db, DbStore.Repos, 'readwrite', readonlyTx, (tx) =>
 					tx.objectStore(DbStore.Repos).add(repo)
 				)
@@ -145,7 +139,7 @@ describe('withTransaction', () => {
 
 	it('rejects with DatabaseError when supplied transaction omits a required store', async () => {
 		await expect(
-			withTransaction(db, DbStore.Repos, 'readonly', undefined, (reposOnlyTx) =>
+			withTransaction(db, DbStore.Repos, 'readonly', null, (reposOnlyTx) =>
 				withTransaction(db, DbStore.Refs, 'readonly', reposOnlyTx, (tx) =>
 					tx.objectStore(DbStore.Refs).get([DEFAULT_REPO_ID, 'main'])
 				)

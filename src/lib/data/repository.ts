@@ -303,10 +303,10 @@ export abstract class BaseRepository<
 		TxMode extends TransactionMode = Mode
 	>(
 		mode: Mode,
-		transaction: Transaction<TxMode, TxStore> | undefined,
+		transaction: Transaction<TxMode, TxStore> | null | undefined,
 		work: (tx: Transaction<Mode, StoreName>) => Promise<T> | T
 	): Promise<T> {
-		return withTransaction(this.#db, this.#storeName, mode, transaction, work);
+		return withTransaction(this.#db, this.#storeName, mode, transaction ?? null, work);
 	}
 
 	/**
