@@ -171,7 +171,9 @@ describe('withTransaction', () => {
 
 describe('wrapDatabaseError', () => {
 	it('resolves with the underlying value on success', async () => {
-		await expect(wrapDatabaseError(Promise.resolve('ok'), 'should not fail')).resolves.toBe('ok');
+		await expect(wrapDatabaseError(Promise.resolve('ok'), 'should not fail')).resolves.toBe(
+			'ok'
+		);
 	});
 
 	it('wraps non-AppError rejections in DatabaseError with message and cause', async () => {
@@ -190,8 +192,8 @@ describe('wrapDatabaseError', () => {
 		class CustomError extends AppError {}
 		const existing = new CustomError('already typed');
 
-		await expect(wrapDatabaseError(Promise.reject(existing), 'should not wrap')).rejects.toThrow(
-			CustomError
-		);
+		await expect(
+			wrapDatabaseError(Promise.reject(existing), 'should not wrap')
+		).rejects.toThrow(CustomError);
 	});
 });

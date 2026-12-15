@@ -57,7 +57,9 @@ describe('RefRepository', () => {
 			const invalid = makeRef({ commitId: '' as unknown as CommitId });
 
 			await expect(refs.create(invalid)).rejects.toThrow(ValidationError);
-			await expect(db.get(DbStore.Refs, [invalid.repoId, invalid.name])).resolves.toBeUndefined();
+			await expect(
+				db.get(DbStore.Refs, [invalid.repoId, invalid.name])
+			).resolves.toBeUndefined();
 		});
 
 		it('throws DatabaseError when creating a ref with a duplicate ID', async () => {
@@ -302,7 +304,9 @@ describe('RefRepository', () => {
 			const result = refs.update(initial.repoId, initial.name, newCommitId);
 
 			await expect(result).resolves.toEqual(expected);
-			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(expected);
+			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(
+				expected
+			);
 		});
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
@@ -317,7 +321,9 @@ describe('RefRepository', () => {
 					throw new AbortError('rollback');
 				})
 			).rejects.toThrow(AbortError);
-			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(initial);
+			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(
+				initial
+			);
 		});
 
 		it('throws ValidationError for invalid ref input', async () => {
@@ -325,10 +331,12 @@ describe('RefRepository', () => {
 			const invalidCommitId = '' as unknown as CommitId;
 			await db.add(DbStore.Refs, initial);
 
-			await expect(refs.update(initial.repoId, initial.name, invalidCommitId)).rejects.toThrow(
-				ValidationError
+			await expect(
+				refs.update(initial.repoId, initial.name, invalidCommitId)
+			).rejects.toThrow(ValidationError);
+			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(
+				initial
 			);
-			await expect(db.get(DbStore.Refs, [initial.repoId, initial.name])).resolves.toEqual(initial);
 		});
 
 		it('throws NotFoundError when updating a ref that does not exist', async () => {
@@ -339,7 +347,9 @@ describe('RefRepository', () => {
 			await expect(refs.update(missingRepoId, missingRefName, newCommitId)).rejects.toThrow(
 				NotFoundError
 			);
-			await expect(db.get(DbStore.Refs, [missingRepoId, missingRefName])).resolves.toBeUndefined();
+			await expect(
+				db.get(DbStore.Refs, [missingRepoId, missingRefName])
+			).resolves.toBeUndefined();
 		});
 
 		it('throws DatabaseError when supplied a readonly transaction', async () => {
@@ -370,7 +380,9 @@ describe('RefRepository', () => {
 
 			await refs.delete(existing.repoId, existing.name);
 
-			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toBeUndefined();
+			await expect(
+				db.get(DbStore.Refs, [existing.repoId, existing.name])
+			).resolves.toBeUndefined();
 		});
 
 		it('succeeds idempotently when the ref does not exist', async () => {

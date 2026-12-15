@@ -111,7 +111,9 @@ describe('ObjectRepository', () => {
 			{
 				label: 'tree with different entry kind',
 				existing: makeTreeObject({ entries: { a: { kind: 'blob', id: DEFAULT_BLOB_ID } } }),
-				duplicate: makeTreeObject({ entries: { a: { kind: 'object', id: DEFAULT_OBJECT_ID } } })
+				duplicate: makeTreeObject({
+					entries: { a: { kind: 'object', id: DEFAULT_OBJECT_ID } }
+				})
 			},
 			{
 				label: 'tree with different entry id',
@@ -350,7 +352,10 @@ describe('ObjectRepository', () => {
 
 			await expect(
 				withTransaction(db, DbStore.Objects, 'readonly', undefined, (tx) =>
-					objects.delete(existing.id, tx as unknown as Parameters<ObjectRepository['delete']>[1])
+					objects.delete(
+						existing.id,
+						tx as unknown as Parameters<ObjectRepository['delete']>[1]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
 			await expect(db.get(DbStore.Objects, existing.id)).resolves.toEqual(existing);
