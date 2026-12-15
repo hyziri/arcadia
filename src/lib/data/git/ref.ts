@@ -115,7 +115,9 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 			);
 
 			while (dbCursor !== null) {
-				rows.push(this.parseRecord(dbCursor.value, formatRefKey(repoId, dbCursor.primaryKey[1])));
+				rows.push(
+					this.parseRecord(dbCursor.value, formatRefKey(repoId, dbCursor.primaryKey[1]))
+				);
 				if (rows.length > limit) {
 					break;
 				}

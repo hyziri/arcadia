@@ -291,7 +291,10 @@ describe('CommitRepository', () => {
 
 			await expect(
 				withTransaction(db, DbStore.Commits, 'readonly', undefined, (tx) =>
-					commits.delete(existing.id, tx as unknown as Parameters<CommitRepository['delete']>[1])
+					commits.delete(
+						existing.id,
+						tx as unknown as Parameters<CommitRepository['delete']>[1]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
 			await expect(db.get(DbStore.Commits, existing.id)).resolves.toEqual(existing);

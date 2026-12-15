@@ -72,7 +72,10 @@ describe('BlobRepository', () => {
 
 		it.each<{ label: string; override: Partial<GitBlob> }>([
 			{ label: 'different size', override: { data: new Uint8Array([1, 2, 3]) } },
-			{ label: 'different bytes of same length', override: { data: new Uint8Array([1, 2, 3, 9]) } },
+			{
+				label: 'different bytes of same length',
+				override: { data: new Uint8Array([1, 2, 3, 9]) }
+			},
 			{ label: 'different mimeType', override: { mimeType: 'image/png' } }
 		])('throws DatabaseError when blob with same ID has $label', async ({ override }) => {
 			const existing = makeBlob({ data: new Uint8Array([1, 2, 3, 4]) });
@@ -265,7 +268,10 @@ describe('BlobRepository', () => {
 
 			await expect(
 				withTransaction(db, DbStore.Blobs, 'readonly', undefined, (tx) =>
-					blobs.delete(existing.id, tx as unknown as Parameters<BlobRepository['delete']>[1])
+					blobs.delete(
+						existing.id,
+						tx as unknown as Parameters<BlobRepository['delete']>[1]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
 			await expect(db.get(DbStore.Blobs, existing.id)).resolves.toEqual(existing);

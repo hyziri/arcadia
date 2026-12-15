@@ -198,7 +198,10 @@ export abstract class BaseRepository<
 			const store = tx.objectStore(this.#storeName);
 			return Promise.all(
 				uniqueKeys.map((key) =>
-					wrapDatabaseError(store.get(key), `Failed to get ${this.#entityName} (${formatKey(key)})`)
+					wrapDatabaseError(
+						store.get(key),
+						`Failed to get ${this.#entityName} (${formatKey(key)})`
+					)
 				)
 			);
 		});

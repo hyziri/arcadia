@@ -45,7 +45,9 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 	 */
 	async create(commit: Commit, transaction?: Transaction<'readwrite'>): Promise<Commit> {
 		if (commit.parentId === commit.id) {
-			throw new ValidationError(`Commit (${commit.id}) cannot reference itself as its parent`);
+			throw new ValidationError(
+				`Commit (${commit.id}) cannot reference itself as its parent`
+			);
 		}
 
 		return this.createIdempotentRecord(commit, commit.id, commitsEqual, transaction);
@@ -94,7 +96,9 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 
 			while (currentId !== null && ancestors.length < limit) {
 				if (visited.has(currentId)) {
-					throw new DatabaseError(`Cycle detected in commit history at commit (${currentId})`);
+					throw new DatabaseError(
+						`Cycle detected in commit history at commit (${currentId})`
+					);
 				}
 				visited.add(currentId);
 

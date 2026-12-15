@@ -273,7 +273,11 @@ describe('RepoRepository', () => {
 
 			await expect(
 				withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
-					repos.update(existing.id, patch, tx as unknown as Parameters<RepoRepository['update']>[2])
+					repos.update(
+						existing.id,
+						patch,
+						tx as unknown as Parameters<RepoRepository['update']>[2]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
 			await expect(db.get(DbStore.Repos, existing.id)).resolves.toEqual(existing);
@@ -315,7 +319,10 @@ describe('RepoRepository', () => {
 
 			await expect(
 				withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
-					repos.delete(existing.id, tx as unknown as Parameters<RepoRepository['delete']>[1])
+					repos.delete(
+						existing.id,
+						tx as unknown as Parameters<RepoRepository['delete']>[1]
+					)
 				)
 			).rejects.toThrow(DatabaseError);
 			await expect(db.get(DbStore.Repos, existing.id)).resolves.toEqual(existing);
