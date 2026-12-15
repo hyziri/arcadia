@@ -10,6 +10,9 @@ import * as v from 'valibot';
 
 import { RepoIdSchema, CommitIdSchema, BlobIdSchema, ObjectIdSchema } from './identifier';
 
+/** Non-negative integer Unix epoch timestamp in milliseconds. */
+export const TimestampSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
+
 /**
  * Repository metadata tracking the active branch ref.
  *
@@ -19,8 +22,8 @@ import { RepoIdSchema, CommitIdSchema, BlobIdSchema, ObjectIdSchema } from './id
 export const RepoSchema = v.object({
 	id: RepoIdSchema,
 	headRef: v.pipe(v.string(), v.minLength(1)),
-	createdAt: v.number(),
-	updatedAt: v.number()
+	createdAt: TimestampSchema,
+	updatedAt: TimestampSchema
 });
 
 /**
@@ -46,7 +49,7 @@ export const CommitSchema = v.object({
 	parentId: v.nullable(CommitIdSchema),
 	treeId: ObjectIdSchema,
 	message: v.pipe(v.string(), v.minLength(1)),
-	createdAt: v.number()
+	createdAt: TimestampSchema
 });
 
 /**

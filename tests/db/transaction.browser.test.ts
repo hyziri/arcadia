@@ -42,8 +42,8 @@ describe('withTransaction', () => {
 			'readwrite',
 			undefined,
 			async (tx) => {
-				await tx.objectStore(DbStore.Repos).put(repo);
-				await tx.objectStore(DbStore.Refs).put(ref);
+				await tx.objectStore(DbStore.Repos).add(repo);
+				await tx.objectStore(DbStore.Refs).add(ref);
 				return 'committed';
 			}
 		);
@@ -55,7 +55,7 @@ describe('withTransaction', () => {
 
 	it('reads committed records in a readonly transaction', async () => {
 		const repo = makeRepo();
-		await db.put(DbStore.Repos, repo);
+		await db.add(DbStore.Repos, repo);
 
 		const record = await withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) =>
 			tx.objectStore(DbStore.Repos).get(repo.id)
@@ -70,7 +70,7 @@ describe('withTransaction', () => {
 
 		await expect(
 			withTransaction(db, DbStore.Repos, 'readwrite', undefined, async (tx) => {
-				await tx.objectStore(DbStore.Repos).put(repo);
+				await tx.objectStore(DbStore.Repos).add(repo);
 				throw new CustomError('custom error');
 			})
 		).rejects.toThrow(CustomError);
@@ -85,12 +85,11 @@ describe('withTransaction', () => {
 			withTransaction(db, DbStore.Repos, 'readwrite', undefined, (tx) => {
 				void tx
 					.objectStore(DbStore.Repos)
-					.put(repo)
+					.add(repo)
 					.catch(() => {});
 				tx.abort();
 			})
 		).rejects.toThrow(DatabaseError);
-
 		await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 	});
 
@@ -100,11 +99,12 @@ describe('withTransaction', () => {
 		await expect(
 			withTransaction(db, DbStore.Repos, 'readonly', undefined, (tx) => {
 				const store = tx.objectStore(DbStore.Repos) as unknown as {
-					put(value: Repo): Promise<unknown>;
+					add(value: Repo): Promise<unknown>;
 				};
-				return store.put(repo);
+				return store.add(repo);
 			})
 		).rejects.toThrow(DatabaseError);
+		await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 	});
 
 	it('reuses a caller-supplied transaction and participates in its rollback', async () => {
@@ -134,7 +134,7 @@ describe('withTransaction', () => {
 
 	it('allows readonly work inside a caller-supplied readwrite transaction', async () => {
 		const repo = makeRepo();
-		await db.put(DbStore.Repos, repo);
+		await db.add(DbStore.Repos, repo);
 
 		const record = await withTransaction(db, DbStore.Repos, 'readwrite', undefined, (outerTx) =>
 			withTransaction(db, DbStore.Repos, 'readonly', outerTx, (tx) =>
@@ -151,10 +151,11 @@ describe('withTransaction', () => {
 		await expect(
 			withTransaction(db, DbStore.Repos, 'readonly', undefined, (readonlyTx) =>
 				withTransaction(db, DbStore.Repos, 'readwrite', readonlyTx, (tx) =>
-					tx.objectStore(DbStore.Repos).put(repo)
+					tx.objectStore(DbStore.Repos).add(repo)
 				)
 			)
 		).rejects.toThrow(DatabaseError);
+		await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 	});
 
 	it('rejects with DatabaseError when supplied transaction omits a required store', async () => {
@@ -187,9 +188,9 @@ describe('wrapDatabaseError', () => {
 
 	it('rethrows existing AppError subclasses without wrapping', async () => {
 		class CustomError extends AppError {}
-		const original = new CustomError('already typed');
+		const existing = new CustomError('already typed');
 
-		await expect(wrapDatabaseError(Promise.reject(original), 'should not wrap')).rejects.toThrow(
+		await expect(wrapDatabaseError(Promise.reject(existing), 'should not wrap')).rejects.toThrow(
 			CustomError
 		);
 	});

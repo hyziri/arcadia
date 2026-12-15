@@ -27,7 +27,7 @@ import type { ArcadiaDbSchema } from './schema';
 const DATABASE_NAME = 'arcadia';
 
 /** Latest schema version; increment this when adding a migration. */
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 1;
 
 const log = getLogger('db/database');
 

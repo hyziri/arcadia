@@ -37,7 +37,7 @@ import { AppError, DatabaseError } from '#lib/error';
 import type { ArcadiaDbSchema } from './schema';
 import type { Database } from './database';
 
-type TransactionMode = 'readonly' | 'readwrite';
+export type TransactionMode = 'readonly' | 'readwrite';
 export type Transaction<
 	Mode extends TransactionMode = TransactionMode,
 	StoreName extends StoreNames<ArcadiaDbSchema> = StoreNames<ArcadiaDbSchema>
@@ -57,7 +57,7 @@ export type Transaction<
  * @param db - Open IndexedDB database instance.
  * @param storeNames - Object stores locked by the transaction.
  * @param mode - Transaction mode (`'readonly'` or `'readwrite'`).
- * @param transaction - Optional existing transaction to reuse instead of opening a new one.
+ * @param transaction - Optional caller-owned transaction to use instead of opening a new one.
  * @param work - Synchronous or IDB-request-only callback using the transaction.
  * @returns The value returned by `work` after the transaction commits (or once `work` resolves when reusing `transaction`).
  * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or stores, or if the transaction fails or aborts.
@@ -84,7 +84,7 @@ export async function withTransaction<
 		const storeNamesList: DOMStringList = transaction.objectStoreNames;
 		for (const store of stores) {
 			if (!storeNamesList.contains(store)) {
-				throw new DatabaseError(`Supplied transaction does not contain required store "${store}"`);
+				throw new DatabaseError(`Supplied transaction does not contain required store (${store})`);
 			}
 		}
 		// Safe: mode and required store membership were verified above.

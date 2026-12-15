@@ -5,6 +5,18 @@
  * without leaking raw transport or validation exceptions.
  */
 
+import type { BaseIssue } from 'valibot';
+
+/** Redacted summary of a Valibot validation issue without raw input values. */
+export interface ValidationIssueSummary {
+	path: string;
+	kind: string;
+	type: string;
+	expected: string | null;
+	received: string;
+	message: string;
+}
+
 /** Base class for typed application errors propagated to UI and route boundaries. */
 export class AppError extends Error {
 	constructor(message: string, options?: ErrorOptions) {
@@ -15,3 +27,29 @@ export class AppError extends Error {
 
 /** Storage or IndexedDB transaction failure. */
 export class DatabaseError extends AppError {}
+
+/** Input or boundary schema validation failure. */
+export class ValidationError extends AppError {}
+
+/** Requested domain record or resource does not exist. */
+export class NotFoundError extends AppError {}
+
+/**
+ * Redacts raw input values from Valibot issues for safe error causes and logging.
+ *
+ * Maps each issue to its dot-delimited path, expectation metadata, and message
+ * while omitting `issue.input` and parent path values.
+ *
+ * @param issues - Valibot validation issues from a failed `safeParse` result.
+ * @returns Redacted issue summaries suitable for attaching to an error `cause`.
+ */
+export function summarizeIssues(issues: readonly BaseIssue<unknown>[]): ValidationIssueSummary[] {
+	return issues.map((issue) => ({
+		path: issue.path?.map((segment) => String(segment.key)).join('.') ?? '',
+		kind: issue.kind,
+		type: issue.type,
+		expected: issue.expected,
+		received: issue.received,
+		message: issue.message
+	}));
+}
