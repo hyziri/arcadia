@@ -8,6 +8,7 @@
 			"#lib/data": ["./src/lib/data/index.ts"],
 			"#lib/db": ["./src/lib/db/index.ts"],
 			"#lib/error": ["./src/lib/error.ts"],
+			"#lib/ui": ["./src/lib/ui/index.ts"],
 			"#lib/logger": ["./src/lib/logger.ts"],
 			"#lib/model": ["./src/lib/model/index.ts"],
 			"#lib/assets/*": ["./src/lib/assets/*"]
@@ -16,6 +17,7 @@
 	"include": [
 		"src",
 		"tests",
+		"e2e",
 		"vite.config.ts",
 		"prettier.config.js",
 		"eslint.config.js",

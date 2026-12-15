@@ -20,4 +20,6 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-{@render children()}
+<main class="h-dvh w-full">
+	{@render children()}
+</main>
