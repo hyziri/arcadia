@@ -8,6 +8,7 @@
 		"#lib/data": "./src/lib/data/index.ts",
 		"#lib/db": "./src/lib/db/index.ts",
 		"#lib/error": "./src/lib/error.ts",
+		"#lib/ui": "./src/lib/ui/index.ts",
 		"#lib/logger": "./src/lib/logger.ts",
 		"#lib/model": "./src/lib/model/index.ts",
 		"#lib/assets/*": "./src/lib/assets/*"
@@ -30,6 +31,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
+		"@lucide/svelte": "^1.91.0",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",
