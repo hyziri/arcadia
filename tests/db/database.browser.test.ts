@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const mockEnv = vi.hoisted(() => ({ browser: true }));
 
@@ -13,7 +13,15 @@ const DB_NAME = 'arcadia';
 let openedDb: Database | undefined;
 
 describe('getDatabase', () => {
+	beforeAll(() => {
+		// Silences console output during tests.
+		vi.spyOn(console, 'info').mockImplementation(() => {});
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+	});
+
 	afterAll(async () => {
+		vi.restoreAllMocks();
 		openedDb?.close();
 		await deleteTestDb(DB_NAME);
 	});
