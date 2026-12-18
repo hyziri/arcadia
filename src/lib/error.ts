@@ -53,3 +53,23 @@ export function summarizeIssues(issues: readonly BaseIssue<unknown>[]): Validati
 		message: issue.message
 	}));
 }
+
+/**
+ * Formats a user-facing error message combining an action summary with a safe failure reason.
+ *
+ * @param err - Caught error value to inspect.
+ * @param action - Short description of the failed operation (e.g. `'Failed to load chats'`).
+ * @returns User-facing message including a known reason suffix when available.
+ */
+export function describeError(err: unknown, action: string): string {
+	const reason = errorReason(err);
+	return reason ? `${action}: ${reason}` : action;
+}
+
+/** Maps known application errors to a short, user-safe failure reason. */
+function errorReason(err: unknown): string | undefined {
+	if (err instanceof DatabaseError) return 'local storage unavailable';
+	if (err instanceof ValidationError) return 'the data is invalid';
+	if (err instanceof NotFoundError) return 'the requested item was not found';
+	return undefined;
+}

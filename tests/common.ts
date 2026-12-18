@@ -27,6 +27,7 @@ import { type ArcadiaDbSchema, type Database } from '#lib/db';
 
 import { DATABASE_VERSION } from '../src/lib/db/database';
 import { runMigrations } from '../src/lib/db/migrations';
+import type { Toast } from '#lib/state';
 
 /** Handle to an isolated test IndexedDB database and its teardown helper. */
 export interface TestDb {
@@ -49,6 +50,8 @@ export const DEFAULT_COMMIT_ID = makeCommitId(0);
 export const DEFAULT_OBJECT_ID = makeObjectId(0);
 /** Default blob ID used across test fixtures. */
 export const DEFAULT_BLOB_ID = makeBlobId(0);
+/** Default toast ID used across test fixtures. */
+export const DEFAULT_TOAST_ID = '0';
 
 /**
  * Opens an isolated test IndexedDB database using the application's migrations.
@@ -218,6 +221,34 @@ export function makeBlob(overrides: Partial<GitBlob> = {}): GitBlob {
 		mimeType: 'application/octet-stream',
 		size: data.byteLength,
 		data,
+		...overrides
+	};
+}
+
+/**
+ * Creates a toast input fixture omitting `id` for `showToast` calls.
+ *
+ * @param overrides - Partial toast input fields to override the defaults.
+ * @returns An `Omit<Toast, 'id'>` payload with defaults applied for any fields not overriden.
+ */
+export function makeToastInput(overrides?: Partial<Omit<Toast, 'id'>>): Omit<Toast, 'id'> {
+	return {
+		kind: 'success',
+		message: 'Default toast message.',
+		...overrides
+	};
+}
+
+/**
+ * Creates a {@link Toast} fixture with sensible defaults.
+ *
+ * @param overrides - Partial toast fields to override the defaults.
+ * @returns A {@link Toast} object with defaults applied for any fields not overriden.
+ */
+export function makeToast(overrides?: Partial<Toast>): Toast {
+	return {
+		id: DEFAULT_TOAST_ID,
+		...makeToastInput(overrides),
 		...overrides
 	};
 }

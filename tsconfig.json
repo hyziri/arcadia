@@ -11,6 +11,7 @@
 			"#lib/ui": ["./src/lib/ui/index.ts"],
 			"#lib/logger": ["./src/lib/logger.ts"],
 			"#lib/model": ["./src/lib/model/index.ts"],
+			"#lib/state": ["./src/lib/state/index.ts"],
 			"#lib/assets/*": ["./src/lib/assets/*"]
 		}
 	},
