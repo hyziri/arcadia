@@ -17,24 +17,28 @@ const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
 export const RepoIdSchema = v.pipe(
 	v.string(),
 	v.toLowerCase(),
+	v.length(36),
 	v.regex(UUID_V7_REGEX, 'RepoId must be a valid UUIDv7'),
 	v.brand('RepoId')
 );
 /** SHA-256 hex digest of `{ parentId, treeId, message, createdAt }` for a global commit. */
 export const CommitIdSchema = v.pipe(
 	v.string(),
+	v.length(64),
 	v.regex(SHA256_HEX_REGEX, 'CommitId must be a valid lowercase SHA-256 hex digest'),
 	v.brand('CommitId')
 );
 /** SHA-256 hex digest of a global tree or JSON object. */
 export const ObjectIdSchema = v.pipe(
 	v.string(),
+	v.length(64),
 	v.regex(SHA256_HEX_REGEX, 'ObjectId must be a valid lowercase SHA-256 hex digest'),
 	v.brand('ObjectId')
 );
 /** SHA-256 hex digest of a global binary blob. */
 export const BlobIdSchema = v.pipe(
 	v.string(),
+	v.length(64),
 	v.regex(SHA256_HEX_REGEX, 'BlobId must be a valid lowercase SHA-256 hex digest'),
 	v.brand('BlobId')
 );

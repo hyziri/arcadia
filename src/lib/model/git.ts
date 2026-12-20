@@ -10,8 +10,18 @@ import * as v from 'valibot';
 
 import { RepoIdSchema, CommitIdSchema, BlobIdSchema, ObjectIdSchema } from './identifier';
 
+/** Maximum character length for git string metadata fields (ref names, commit messages, tree keys, MIME types). */
+const MAX_METADATA_STRING_LENGTH = 255;
+
 /** Non-negative integer Unix epoch timestamp in milliseconds. */
-export const TimestampSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
+export const TimestampSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+
+/** Non-empty branch or ref name (e.g. `"main"`, `"draft"`). */
+export const RefNameSchema = v.pipe(
+	v.string(),
+	v.minLength(1),
+	v.maxLength(MAX_METADATA_STRING_LENGTH)
+);
 
 /**
  * Repository metadata tracking the active branch ref.
@@ -21,7 +31,7 @@ export const TimestampSchema = v.pipe(v.number(), v.integer(), v.minValue(0));
  */
 export const RepoSchema = v.object({
 	id: RepoIdSchema,
-	headRef: v.pipe(v.string(), v.minLength(1)),
+	headRef: RefNameSchema,
 	createdAt: TimestampSchema,
 	updatedAt: TimestampSchema
 });
@@ -34,7 +44,7 @@ export const RepoSchema = v.object({
  */
 export const RefSchema = v.object({
 	repoId: RepoIdSchema,
-	name: v.pipe(v.string(), v.minLength(1)),
+	name: RefNameSchema,
 	commitId: v.nullable(CommitIdSchema)
 });
 
@@ -49,7 +59,7 @@ export const CommitSchema = v.pipe(
 		id: CommitIdSchema,
 		parentId: v.nullable(CommitIdSchema),
 		treeId: ObjectIdSchema,
-		message: v.pipe(v.string(), v.minLength(1)),
+		message: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
 		createdAt: TimestampSchema
 	}),
 	v.forward(
@@ -83,7 +93,10 @@ export const GitObjectSchema = v.variant('type', [
 	v.object({
 		type: v.literal('tree'),
 		id: ObjectIdSchema,
-		entries: v.record(v.string(), TreeEntrySchema)
+		entries: v.record(
+			v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
+			TreeEntrySchema
+		)
 	}),
 	v.object({
 		type: v.literal('json'),
@@ -100,7 +113,7 @@ export const GitObjectSchema = v.variant('type', [
  */
 export const GitBlobSchema = v.object({
 	id: BlobIdSchema,
-	mimeType: v.string(),
+	mimeType: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
 	size: v.pipe(v.number(), v.integer(), v.minValue(0)),
 	data: v.instance(Uint8Array)
 });
