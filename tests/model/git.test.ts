@@ -130,13 +130,13 @@ describe('GitObjectSchema', () => {
 describe('GitBlobSchema', () => {
 	it('accepts a blob at the maximum byte size limit', () => {
 		const data = new Uint8Array(MAX_BLOB_SIZE_BYTES);
-		const blob = makeBlob({ data, size: data.byteLength });
+		const blob = makeBlob({ data });
 		expect(v.safeParse(GitBlobSchema, blob).success).toBe(true);
 	});
 
 	it('rejects a blob exceeding the maximum byte size limit', () => {
 		const data = new Uint8Array(MAX_BLOB_SIZE_BYTES + 1);
-		const result = v.safeParse(GitBlobSchema, makeBlob({ data, size: data.byteLength }));
+		const result = v.safeParse(GitBlobSchema, makeBlob({ data }));
 
 		expect(result.success).toBe(false);
 		if (!result.success) {

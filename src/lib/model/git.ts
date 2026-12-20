@@ -131,7 +131,6 @@ export const GitObjectSchema = v.variant('type', [
 export const GitBlobSchema = v.object({
 	id: BlobIdSchema,
 	mimeType: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
-	size: v.pipe(v.number(), v.integer(), v.minValue(0)),
 	data: v.pipe(v.instance(Uint8Array), v.maxLength(MAX_BLOB_SIZE_BYTES))
 });
 

@@ -53,14 +53,14 @@ describe('BlobRepository', () => {
 		});
 
 		it('throws ValidationError for invalid blob input without writing', async () => {
-			const invalid = makeBlob({ size: -1 });
+			const invalid = makeBlob({ mimeType: '' });
 
 			await expect(blobs.create(invalid)).rejects.toThrow(ValidationError);
 			await expect(db.get(DbStore.Blobs, invalid.id)).resolves.toBeUndefined();
 		});
 
 		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
-			const corrupt = makeBlob({ size: -1 });
+			const corrupt = makeBlob({ mimeType: '' });
 			const duplicate = makeBlob({ id: corrupt.id });
 			await db.add(DbStore.Blobs, corrupt);
 
@@ -128,7 +128,7 @@ describe('BlobRepository', () => {
 		});
 
 		it('throws DatabaseError when the stored record fails schema validation', async () => {
-			const corrupt = makeBlob({ size: -1 });
+			const corrupt = makeBlob({ mimeType: '' });
 			await db.add(DbStore.Blobs, corrupt);
 
 			const rejection = blobs.get(corrupt.id);
@@ -212,7 +212,7 @@ describe('BlobRepository', () => {
 		});
 
 		it('throws DatabaseError when a stored record fails schema validation', async () => {
-			const corrupt = makeBlob({ size: -1 });
+			const corrupt = makeBlob({ mimeType: '' });
 			await db.add(DbStore.Blobs, corrupt);
 
 			const rejection = blobs.getMany([corrupt.id]);
