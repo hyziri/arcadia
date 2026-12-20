@@ -42,15 +42,24 @@ export const RefSchema = v.object({
  * Immutable history node pointing to a root tree object.
  *
  * Stored globally so cloned repositories and branches can share history without
- * duplicating snapshots.
+ * duplicating snapshots. Rejects self-referencing commits (`parentId === id`).
  */
-export const CommitSchema = v.object({
-	id: CommitIdSchema,
-	parentId: v.nullable(CommitIdSchema),
-	treeId: ObjectIdSchema,
-	message: v.pipe(v.string(), v.minLength(1)),
-	createdAt: TimestampSchema
-});
+export const CommitSchema = v.pipe(
+	v.object({
+		id: CommitIdSchema,
+		parentId: v.nullable(CommitIdSchema),
+		treeId: ObjectIdSchema,
+		message: v.pipe(v.string(), v.minLength(1)),
+		createdAt: TimestampSchema
+	}),
+	v.forward(
+		v.check(
+			(commit) => commit.parentId !== commit.id,
+			'Commit cannot reference itself as its parent'
+		),
+		['parentId']
+	)
+);
 
 /**
  * Named child reference inside a tree object.

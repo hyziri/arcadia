@@ -68,17 +68,6 @@ describe('CommitRepository', () => {
 			await expect(db.get(DbStore.Commits, invalid.id)).resolves.toBeUndefined();
 		});
 
-		it('throws ValidationError for invalid commit that references itself as parent', async () => {
-			const id = DEFAULT_COMMIT_ID;
-			const cycle = makeCommit({ id, parentId: id });
-
-			const rejection = commits.create(cycle);
-
-			await expect(rejection).rejects.toThrow(ValidationError);
-			await expect(rejection).rejects.toThrow(/cannot reference itself as its parent/);
-			await expect(db.get(DbStore.Commits, cycle.id)).resolves.toBeUndefined();
-		});
-
 		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
 			const corrupt = makeCommit({ treeId: '' as unknown as ObjectId });
 			await db.add(DbStore.Commits, corrupt);
@@ -226,11 +215,12 @@ describe('CommitRepository', () => {
 		});
 
 		it('throws DatabaseError when a cycle exists in the ancestor chain', async () => {
-			const id = DEFAULT_COMMIT_ID;
-			const cycle = makeCommit({ id, parentId: id });
-			await db.add(DbStore.Commits, cycle);
+			const commitBId = makeCommitId(2);
+			const commitA = makeCommit({ id: makeCommitId(1), parentId: commitBId });
+			const commitB = makeCommit({ id: commitBId, parentId: commitA.id });
+			await Promise.all([commitA, commitB].map((c) => db.add(DbStore.Commits, c)));
 
-			const rejection = commits.getAncestors(cycle.id);
+			const rejection = commits.getAncestors(commitB.id);
 			await expect(rejection).rejects.toThrow(DatabaseError);
 			await expect(rejection).rejects.toThrow(/Cycle detected in commit history at/);
 		});

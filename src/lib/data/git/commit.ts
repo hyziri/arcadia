@@ -40,16 +40,10 @@ export class CommitRepository extends BaseRepository<typeof DbStore.Commits> {
 	 * @param commit - Commit record to create.
 	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The newly persisted or existing validated {@link Commit} record.
-	 * @throws {ValidationError} If `commit` fails schema validation or it references itself as its parent.
+	 * @throws {ValidationError} If `commit` fails schema validation.
 	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, stored record fails schema validation, a stored commit with the same ID has different data, or the IndexedDB operation fails.
 	 */
 	async create(commit: Commit, transaction?: Transaction<'readwrite'>): Promise<Commit> {
-		if (commit.parentId === commit.id) {
-			throw new ValidationError(
-				`Commit (${commit.id}) cannot reference itself as its parent`
-			);
-		}
-
 		return this.createIdempotentRecord(commit, commit.id, commitsEqual, transaction);
 	}
 
