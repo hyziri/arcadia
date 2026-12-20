@@ -12,6 +12,14 @@ import { RepoIdSchema, CommitIdSchema, BlobIdSchema, ObjectIdSchema } from './id
 
 /** Maximum character length for git string metadata fields (ref names, commit messages, tree keys, MIME types). */
 const MAX_METADATA_STRING_LENGTH = 255;
+/** Maximum size limit for a git object's data. */
+export const MAX_OBJECT_SIZE_BYTES = 1 * 1024 * 1024; // 1 MiB
+/** Maximum size limit for a git blob's data. */
+export const MAX_BLOB_SIZE_BYTES = 10 * 1024 * 1024; // 10 MiB
+/** Maximum allowed entries for git object tree records. */
+export const MAX_TREE_ENTRIES = 100;
+
+const textEncoder = new TextEncoder();
 
 /** Non-negative integer Unix epoch timestamp in milliseconds. */
 export const TimestampSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
@@ -93,15 +101,24 @@ export const GitObjectSchema = v.variant('type', [
 	v.object({
 		type: v.literal('tree'),
 		id: ObjectIdSchema,
-		entries: v.record(
-			v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
-			TreeEntrySchema
+		entries: v.pipe(
+			v.record(
+				v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
+				TreeEntrySchema
+			),
+			v.maxEntries(MAX_TREE_ENTRIES)
 		)
 	}),
 	v.object({
 		type: v.literal('json'),
 		id: ObjectIdSchema,
-		data: v.unknown()
+		data: v.pipe(
+			v.unknown(),
+			v.check(
+				isWithinObjectSizeLimit,
+				`JSON object data must be JSON-serializable and not exceed ${MAX_OBJECT_SIZE_BYTES} bytes`
+			)
+		)
 	})
 ]);
 
@@ -115,7 +132,7 @@ export const GitBlobSchema = v.object({
 	id: BlobIdSchema,
 	mimeType: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
 	size: v.pipe(v.number(), v.integer(), v.minValue(0)),
-	data: v.instance(Uint8Array)
+	data: v.pipe(v.instance(Uint8Array), v.maxLength(MAX_BLOB_SIZE_BYTES))
 });
 
 /** Repository metadata record. */
@@ -135,3 +152,25 @@ export type GitObject = v.InferOutput<typeof GitObjectSchema>;
 
 /** Immutable binary asset in the global blob store. */
 export type GitBlob = v.InferOutput<typeof GitBlobSchema>;
+
+/** Returns whether `value` is JSON-serializable and within {@link MAX_OBJECT_SIZE_BYTES} UTF-8 bytes. */
+function isWithinObjectSizeLimit(value: unknown): boolean {
+	let serialized: string | undefined;
+	try {
+		serialized = JSON.stringify(value);
+	} catch {
+		return false;
+	}
+
+	if (serialized === undefined) {
+		return false;
+	}
+	if (serialized.length > MAX_OBJECT_SIZE_BYTES) {
+		return false;
+	}
+	if (serialized.length * 3 <= MAX_OBJECT_SIZE_BYTES) {
+		return true;
+	}
+
+	return textEncoder.encode(serialized).byteLength <= MAX_OBJECT_SIZE_BYTES;
+}
