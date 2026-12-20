@@ -1,7 +1,15 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 
-import { summarizeIssues } from '#lib/error';
+import {
+	DatabaseError,
+	describeError,
+	NotFoundError,
+	summarizeIssues,
+	ValidationError
+} from '#lib/error';
+
+const ERROR_ACTION = 'Failed to load chats';
 
 describe('summarizeIssues', () => {
 	it('maps nested issue metadata and omits raw input values', () => {
@@ -51,5 +59,32 @@ describe('summarizeIssues', () => {
 
 	it('returns an empty array when given no issues', () => {
 		expect(summarizeIssues([])).toEqual([]);
+	});
+});
+
+describe('describeError', () => {
+	it('describes user-facing DatabaseError reason with action', () => {
+		expect(
+			describeError(new DatabaseError('Database connection failed'), ERROR_ACTION)
+		).toEqual(`${ERROR_ACTION}: local storage unavailable`);
+	});
+
+	it('describes user-facing ValidationError reason with action', () => {
+		expect(
+			describeError(
+				new ValidationError('Commit cannot reference itself as its parent'),
+				ERROR_ACTION
+			)
+		).toEqual(`${ERROR_ACTION}: the data is invalid`);
+	});
+
+	it('describes user-facing NotFoundError reason with action', () => {
+		expect(describeError(new NotFoundError('Chat does not exist'), ERROR_ACTION)).toEqual(
+			`${ERROR_ACTION}: the requested item was not found`
+		);
+	});
+
+	it('describes only action when error is unknown', () => {
+		expect(describeError(new Error('unknown error'), ERROR_ACTION)).toEqual(ERROR_ACTION);
 	});
 });

@@ -6,3 +6,4 @@
  */
 
 export { default as ErrorPage } from './ErrorPage.svelte';
+export { default as Toast } from './Toast.svelte';
