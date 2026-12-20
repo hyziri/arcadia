@@ -6,7 +6,11 @@
  */
 
 export {
+	MAX_OBJECT_SIZE_BYTES,
+	MAX_BLOB_SIZE_BYTES,
+	MAX_TREE_ENTRIES,
 	TimestampSchema,
+	RefNameSchema,
 	RepoSchema,
 	RefSchema,
 	CommitSchema,

@@ -219,7 +219,6 @@ export function makeBlob(overrides: Partial<GitBlob> = {}): GitBlob {
 	return {
 		id: DEFAULT_BLOB_ID,
 		mimeType: 'application/octet-stream',
-		size: data.byteLength,
 		data,
 		...overrides
 	};

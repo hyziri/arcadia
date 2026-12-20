@@ -83,7 +83,7 @@ export class BlobRepository extends BaseRepository<typeof DbStore.Blobs> {
 
 /** Returns whether two {@link GitBlob} records have identical metadata and byte payloads. */
 function blobsEqual(a: GitBlob, b: GitBlob): boolean {
-	if (a.mimeType !== b.mimeType || a.size !== b.size || a.data.byteLength !== b.data.byteLength) {
+	if (a.mimeType !== b.mimeType || a.data.byteLength !== b.data.byteLength) {
 		return false;
 	}
 
