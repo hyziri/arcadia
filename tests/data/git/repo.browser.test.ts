@@ -12,7 +12,7 @@ let repos: RepoRepository;
 
 describe('RepoRepository', () => {
 	beforeEach(async () => {
-		testDb = await createTestDb('arcadia-repo-test');
+		testDb = await createTestDb('repo');
 		db = testDb.db;
 		repos = new RepoRepository(db);
 	});

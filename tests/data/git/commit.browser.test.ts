@@ -19,7 +19,7 @@ let commits: CommitRepository;
 
 describe('CommitRepository', () => {
 	beforeEach(async () => {
-		testDb = await createTestDb('arcadia-commit-test');
+		testDb = await createTestDb('commit');
 		db = testDb.db;
 		commits = new CommitRepository(db);
 	});

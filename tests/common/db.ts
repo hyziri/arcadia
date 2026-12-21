@@ -13,7 +13,7 @@
  * let testDb: TestDb;
  *
  * beforeEach(async () => {
- *     testDb = await createTestDb('arcadia-<suite>-test');
+ *     testDb = await createTestDb('repo');
  * });
  *
  * afterEach(async () => {
@@ -40,10 +40,19 @@ export interface TestDb {
 /**
  * Opens an isolated test IndexedDB database using the application's migrations.
  *
- * @param prefix - Name prefix to identify test suite.
+ * @param suite - Name identifying the test suite for which the database is created.
+ * @returns A {@link TestDb} handle with the opened database and a cleanup helper.
+ * @throws {DatabaseError} If the database cannot be opened or migrations fail.
+ *
+ * @example
+ * ```ts
+ * const testDb = await createTestDb('repo');
+ * // ... run assertions against testDb.db
+ * await testDb.cleanup();
+ * ```
  */
-export async function createTestDb(prefix: string): Promise<TestDb> {
-	const name = `${prefix}-${crypto.randomUUID()}`;
+export async function createTestDb(suite: string): Promise<TestDb> {
+	const name = `arcadia-${suite}-test-${crypto.randomUUID()}`;
 	const db = await openDB<ArcadiaDbSchema>(name, DATABASE_VERSION, {
 		upgrade(database, oldVersion, newVersion, transaction) {
 			runMigrations(oldVersion, newVersion ?? DATABASE_VERSION, {
