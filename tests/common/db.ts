@@ -42,7 +42,8 @@ export interface TestDb {
  *
  * @param suite - Name identifying the test suite for which the database is created.
  * @returns A {@link TestDb} handle with the opened database and a cleanup helper.
- * @throws {DatabaseError} If the database cannot be opened or migrations fail.
+ * @throws {DOMException} If IndexedDB fails to open the database.
+ * @throws {DatabaseError} If applying schema migrations fails.
  *
  * @example
  * ```ts
@@ -75,6 +76,13 @@ export async function createTestDb(suite: string): Promise<TestDb> {
  * Deletes a test IndexedDB database after its connections are closed.
  *
  * @param name - Database name to remove.
+ * @returns A promise that resolves once the database is deleted.
+ * @throws {DOMException | Error} If IndexedDB fails to delete the database.
+ *
+ * @example
+ * ```ts
+ * await deleteTestDb('arcadia');
+ * ```
  */
 export function deleteTestDb(name: string): Promise<void> {
 	return new Promise((resolve, reject) => {
