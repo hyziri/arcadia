@@ -1,0 +1,31 @@
+/**
+ * Shared test fixtures and helpers for Vitest unit and browser tests.
+ *
+ * Re-exports isolated IndexedDB setup and teardown utilities, deterministic
+ * identifier builders, and domain fixture factories for git storage and
+ * toast state tests.
+ */
+
+export { createTestDb, deleteTestDb } from './db';
+export type { TestDb } from './db';
+
+export {
+	DEFAULT_REPO_ID,
+	DEFAULT_REF_NAME,
+	DEFAULT_COMMIT_ID,
+	DEFAULT_OBJECT_ID,
+	DEFAULT_BLOB_ID,
+	makeRepoId,
+	makeCommitId,
+	makeObjectId,
+	makeBlobId,
+	makeRepo,
+	makeRef,
+	makeCommit,
+	makeTreeObject,
+	makeJsonObject,
+	makeObject,
+	makeBlob
+} from './git';
+
+export { DEFAULT_TOAST_ID, makeToastInput, makeToast } from './toast';

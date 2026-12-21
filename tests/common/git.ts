@@ -1,12 +1,12 @@
 /**
- * Shared IndexedDB and model fixture helpers for browser-based integration tests.
+ * Deterministic identifier builders and fixture factories for git storage tests.
  *
- * Provides database teardown utilities and factory functions for constructing
- * valid `Repo` and `Ref` test fixtures.
+ * Provides default identifiers, schema-validated ID builders, and factory
+ * functions for constructing {@link Repo}, {@link Ref}, {@link Commit},
+ * {@link GitObject}, and {@link GitBlob} fixtures with optional overrides.
  */
 
 import * as v from 'valibot';
-import { openDB } from 'idb';
 
 import {
 	BlobIdSchema,
@@ -23,19 +23,6 @@ import {
 	type Repo,
 	type RepoId
 } from '#lib/model';
-import { type ArcadiaDbSchema, type Database } from '#lib/db';
-
-import { DATABASE_VERSION } from '../src/lib/db/database';
-import { runMigrations } from '../src/lib/db/migrations';
-import type { Toast } from '#lib/state';
-
-/** Handle to an isolated test IndexedDB database and its teardown helper. */
-export interface TestDb {
-	/** Open IndexedDB database instance for the test. */
-	db: Database;
-	/** Closes the database connection and deletes the underlying test database. */
-	cleanup: () => Promise<void>;
-}
 
 type TreeObject = Extract<GitObject, { type: 'tree' }>;
 type JsonObject = Extract<GitObject, { type: 'json' }>;
@@ -50,46 +37,6 @@ export const DEFAULT_COMMIT_ID = makeCommitId(0);
 export const DEFAULT_OBJECT_ID = makeObjectId(0);
 /** Default blob ID used across test fixtures. */
 export const DEFAULT_BLOB_ID = makeBlobId(0);
-/** Default toast ID used across test fixtures. */
-export const DEFAULT_TOAST_ID = '0';
-
-/**
- * Opens an isolated test IndexedDB database using the application's migrations.
- *
- * @param prefix - Name prefix to identify test suite.
- */
-export async function createTestDb(prefix: string): Promise<TestDb> {
-	const name = `${prefix}-${crypto.randomUUID()}`;
-	const db = await openDB<ArcadiaDbSchema>(name, DATABASE_VERSION, {
-		upgrade(database, oldVersion, newVersion, transaction) {
-			runMigrations(oldVersion, newVersion ?? DATABASE_VERSION, {
-				database,
-				transaction
-			});
-		}
-	});
-
-	return {
-		db,
-		async cleanup() {
-			db.close();
-			await deleteTestDb(name);
-		}
-	};
-}
-
-/**
- * Deletes a test IndexedDB database after its connections are closed.
- *
- * @param name - Database name to remove.
- */
-export function deleteTestDb(name: string): Promise<void> {
-	return new Promise((resolve, reject) => {
-		const request = indexedDB.deleteDatabase(name);
-		request.onsuccess = () => resolve();
-		request.onerror = () => reject(request.error ?? new Error('Failed to delete db'));
-	});
-}
 
 /**
  * Builds a deterministic {@link RepoId} from a numeric index.
@@ -220,34 +167,6 @@ export function makeBlob(overrides: Partial<GitBlob> = {}): GitBlob {
 		id: DEFAULT_BLOB_ID,
 		mimeType: 'application/octet-stream',
 		data,
-		...overrides
-	};
-}
-
-/**
- * Creates a toast input fixture omitting `id` for `showToast` calls.
- *
- * @param overrides - Partial toast input fields to override the defaults.
- * @returns An `Omit<Toast, 'id'>` payload with defaults applied for any fields not overriden.
- */
-export function makeToastInput(overrides?: Partial<Omit<Toast, 'id'>>): Omit<Toast, 'id'> {
-	return {
-		kind: 'success',
-		message: 'Default toast message.',
-		...overrides
-	};
-}
-
-/**
- * Creates a {@link Toast} fixture with sensible defaults.
- *
- * @param overrides - Partial toast fields to override the defaults.
- * @returns A {@link Toast} object with defaults applied for any fields not overriden.
- */
-export function makeToast(overrides?: Partial<Toast>): Toast {
-	return {
-		id: DEFAULT_TOAST_ID,
-		...makeToastInput(overrides),
 		...overrides
 	};
 }
