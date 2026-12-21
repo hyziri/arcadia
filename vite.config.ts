@@ -21,6 +21,12 @@ export default defineConfig({
 	],
 	test: {
 		expect: { requireAssertions: true },
+		coverage: {
+			provider: 'v8',
+			reporter: ['text', 'html'],
+			include: ['src/lib/**/*.{ts,svelte}'],
+			exclude: ['src/lib/**/index.ts', 'src/lib/assets/**']
+		},
 		projects: [
 			{
 				extends: './vite.config.ts',
