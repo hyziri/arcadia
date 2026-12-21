@@ -31,6 +31,9 @@ export class DatabaseError extends AppError {}
 /** Corrupt record found when attempting to read from database. */
 export class CorruptRecordError extends DatabaseError {}
 
+/** Transaction does not match the required mode or stores. */
+export class TransactionError extends DatabaseError {}
+
 /** Input or boundary schema validation failure. */
 export class ValidationError extends AppError {}
 

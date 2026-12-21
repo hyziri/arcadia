@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DbStore, withTransaction, wrapDatabaseError, type Database } from '#lib/db';
-import { AppError, DatabaseError } from '#lib/error';
+import { AppError, DatabaseError, TransactionError } from '#lib/error';
 import { type Repo } from '#lib/model';
 
 import { createTestDb, DEFAULT_REPO_ID, makeRef, makeRepo, type TestDb } from '../common';
@@ -124,7 +124,7 @@ describe('withTransaction', () => {
 		).resolves.toEqual(repo);
 	});
 
-	it('rejects with DatabaseError when readwrite work receives a readonly transaction', async () => {
+	it('rejects with TransactionError when readwrite work receives a readonly transaction', async () => {
 		const repo = makeRepo();
 
 		await expect(
@@ -133,18 +133,18 @@ describe('withTransaction', () => {
 					tx.objectStore(DbStore.Repos).add(repo)
 				)
 			)
-		).rejects.toThrow(DatabaseError);
+		).rejects.toThrow(TransactionError);
 		await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 	});
 
-	it('rejects with DatabaseError when supplied transaction omits a required store', async () => {
+	it('rejects with TransactionError when supplied transaction omits a required store', async () => {
 		await expect(
 			withTransaction(db, DbStore.Repos, 'readonly', null, (reposOnlyTx) =>
 				withTransaction(db, DbStore.Refs, 'readonly', reposOnlyTx, (tx) =>
 					tx.objectStore(DbStore.Refs).get([DEFAULT_REPO_ID, 'main'])
 				)
 			)
-		).rejects.toThrow(DatabaseError);
+		).rejects.toThrow(TransactionError);
 	});
 });
 

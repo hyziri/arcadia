@@ -7,6 +7,7 @@ import {
 	CorruptRecordError,
 	DatabaseError,
 	NotFoundError,
+	TransactionError,
 	ValidationError
 } from '#lib/error';
 import type { ObjectId } from '#lib/model';
@@ -95,17 +96,14 @@ describe('CommitRepository', () => {
 			await expect(rejection).rejects.toThrow(/already exists with different data/);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const commit = makeCommit();
 
 			const rejection = withTransaction(db, DbStore.Commits, 'readonly', null, (tx) =>
 				commits.create(commit, tx as unknown as Parameters<CommitRepository['create']>[1])
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction must be opened in readwrite mode/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Commits, commit.id)).resolves.toBeUndefined();
 		});
 	});
@@ -143,15 +141,12 @@ describe('CommitRepository', () => {
 			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the commits store', async () => {
+		it('throws TransactionError when supplied a transaction without the commits store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				commits.get(DEFAULT_COMMIT_ID, tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -237,15 +232,12 @@ describe('CommitRepository', () => {
 			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the commits store', async () => {
+		it('throws TransactionError when supplied a transaction without the commits store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				commits.getAncestors(DEFAULT_COMMIT_ID, undefined, tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -278,7 +270,7 @@ describe('CommitRepository', () => {
 			await expect(db.get(DbStore.Commits, existing.id)).resolves.toEqual(existing);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeCommit();
 			await db.add(DbStore.Commits, existing);
 
@@ -289,7 +281,7 @@ describe('CommitRepository', () => {
 						tx as unknown as Parameters<CommitRepository['delete']>[1]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Commits, existing.id)).resolves.toEqual(existing);
 		});
 	});

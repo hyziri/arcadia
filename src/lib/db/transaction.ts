@@ -32,7 +32,7 @@
 
 import type { IDBPTransaction, StoreNames } from 'idb';
 
-import { AppError, DatabaseError } from '#lib/error';
+import { AppError, DatabaseError, TransactionError } from '#lib/error';
 
 import type { ArcadiaDbSchema } from './schema';
 import type { Database } from './database';
@@ -60,7 +60,8 @@ export type Transaction<
  * @param transaction - Optional caller-owned transaction to use instead of opening a new one.
  * @param work - Synchronous or IDB-request-only callback using the transaction.
  * @returns The value returned by `work` after the transaction commits (or once `work` resolves when reusing `transaction`).
- * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or stores, or if the transaction fails or aborts.
+ * @throws {TransactionError} If a supplied `transaction` lacks the required mode or stores.
+ * @throws {DatabaseError} If the transaction fails or aborts.
  */
 export async function withTransaction<
 	T,
@@ -79,12 +80,12 @@ export async function withTransaction<
 
 	if (transaction) {
 		if (mode === 'readwrite' && transaction.mode !== 'readwrite') {
-			throw new DatabaseError('Supplied transaction must be opened in readwrite mode');
+			throw new TransactionError('Supplied transaction must be opened in readwrite mode');
 		}
 		const storeNamesList: DOMStringList = transaction.objectStoreNames;
 		for (const store of stores) {
 			if (!storeNamesList.contains(store)) {
-				throw new DatabaseError(
+				throw new TransactionError(
 					`Supplied transaction does not contain required store (${store})`
 				);
 			}

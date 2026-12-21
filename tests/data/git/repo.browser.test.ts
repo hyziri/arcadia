@@ -7,6 +7,7 @@ import {
 	CorruptRecordError,
 	DatabaseError,
 	NotFoundError,
+	TransactionError,
 	ValidationError
 } from '#lib/error';
 
@@ -65,17 +66,14 @@ describe('RepoRepository', () => {
 			await expect(rejection).rejects.toThrow(/Failed to create repo/);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const repo = makeRepo();
 
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				repos.create(repo, tx as unknown as Parameters<RepoRepository['create']>[1])
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction must be opened in readwrite mode/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Repos, repo.id)).resolves.toBeUndefined();
 		});
 	});
@@ -113,15 +111,12 @@ describe('RepoRepository', () => {
 			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the repos store', async () => {
+		it('throws TransactionError when supplied a transaction without the repos store', async () => {
 			const rejection = withTransaction(db, DbStore.Refs, 'readonly', null, (tx) =>
 				repos.get(DEFAULT_REPO_ID, tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -197,16 +192,13 @@ describe('RepoRepository', () => {
 			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the repos store', async () => {
+		it('throws TransactionError when supplied a transaction without the repos store', async () => {
 			const rejection = withTransaction(db, DbStore.Refs, 'readonly', null, (tx) =>
 				// getMany still validates a supplied transaction even when ids is empty
 				repos.getMany([], tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -270,7 +262,7 @@ describe('RepoRepository', () => {
 			await expect(db.get(DbStore.Repos, missingId)).resolves.toBeUndefined();
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeRepo();
 			const patch = { headRef: 'draft', updatedAt: 2000 };
 			await db.add(DbStore.Repos, existing);
@@ -283,7 +275,7 @@ describe('RepoRepository', () => {
 						tx as unknown as Parameters<RepoRepository['update']>[2]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Repos, existing.id)).resolves.toEqual(existing);
 		});
 	});
@@ -317,7 +309,7 @@ describe('RepoRepository', () => {
 			await expect(db.get(DbStore.Repos, existing.id)).resolves.toEqual(existing);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeRepo();
 			await db.add(DbStore.Repos, existing);
 
@@ -328,7 +320,7 @@ describe('RepoRepository', () => {
 						tx as unknown as Parameters<RepoRepository['delete']>[1]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Repos, existing.id)).resolves.toEqual(existing);
 		});
 	});

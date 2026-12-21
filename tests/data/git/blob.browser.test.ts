@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BlobRepository } from '#lib/data';
 import type { GitBlob } from '#lib/model';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, CorruptRecordError, DatabaseError, ValidationError } from '#lib/error';
+import {
+	AppError,
+	CorruptRecordError,
+	DatabaseError,
+	TransactionError,
+	ValidationError
+} from '#lib/error';
 
 import { createTestDb, DEFAULT_BLOB_ID, makeBlob, makeBlobId, type TestDb } from '../../common';
 
@@ -87,17 +93,14 @@ describe('BlobRepository', () => {
 			await expect(rejection).rejects.toThrow(/already exists with different data/);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const blob = makeBlob();
 
 			const rejection = withTransaction(db, DbStore.Blobs, 'readonly', null, (tx) =>
 				blobs.create(blob, tx as unknown as Parameters<BlobRepository['create']>[1])
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction must be opened in readwrite mode/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Blobs, blob.id)).resolves.toBeUndefined();
 		});
 	});
@@ -135,15 +138,12 @@ describe('BlobRepository', () => {
 			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the blobs store', async () => {
+		it('throws TransactionError when supplied a transaction without the blobs store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				blobs.get(DEFAULT_BLOB_ID, tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -218,16 +218,13 @@ describe('BlobRepository', () => {
 			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the blobs store', async () => {
+		it('throws TransactionError when supplied a transaction without the blobs store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				// getMany still validates a supplied transaction even when ids is empty
 				blobs.getMany([], tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -259,7 +256,7 @@ describe('BlobRepository', () => {
 			await expect(db.get(DbStore.Blobs, existing.id)).resolves.toEqual(existing);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeBlob();
 			await db.add(DbStore.Blobs, existing);
 
@@ -270,7 +267,7 @@ describe('BlobRepository', () => {
 						tx as unknown as Parameters<BlobRepository['delete']>[1]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Blobs, existing.id)).resolves.toEqual(existing);
 		});
 	});
