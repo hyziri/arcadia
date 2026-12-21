@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ObjectRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, ValidationError } from '#lib/error';
+import {
+	AppError,
+	CorruptRecordError,
+	DatabaseError,
+	TransactionError,
+	ValidationError
+} from '#lib/error';
 import type { GitObject } from '#lib/model';
 
 import {
@@ -81,15 +87,14 @@ describe('ObjectRepository', () => {
 			await expect(db.get(DbStore.Objects, invalid.id)).resolves.toBeUndefined();
 		});
 
-		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a duplicate exists and the stored record fails schema validation', async () => {
 			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
 			const duplicate = makeObject({ id: corrupt.id });
 			await db.add(DbStore.Objects, corrupt);
 
 			const rejection = objects.create(duplicate);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt object record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it.each<{ label: string; existing: GitObject; duplicate: GitObject }>([
@@ -162,17 +167,14 @@ describe('ObjectRepository', () => {
 			}
 		);
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const object = makeObject();
 
 			const rejection = withTransaction(db, DbStore.Objects, 'readonly', null, (tx) =>
 				objects.create(object, tx as unknown as Parameters<ObjectRepository['create']>[1])
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction must be opened in readwrite mode/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Objects, object.id)).resolves.toBeUndefined();
 		});
 	});
@@ -202,25 +204,21 @@ describe('ObjectRepository', () => {
 			).resolves.toEqual(object);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
 			await db.add(DbStore.Objects, corrupt);
 
 			const rejection = objects.get(corrupt.id);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt object record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the objects store', async () => {
+		it('throws TransactionError when supplied a transaction without the objects store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				objects.get(DEFAULT_OBJECT_ID, tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -293,26 +291,22 @@ describe('ObjectRepository', () => {
 			await expect(objects.getMany(ids)).rejects.toThrow(ValidationError);
 		});
 
-		it('throws DatabaseError when a stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
 			await db.add(DbStore.Objects, corrupt);
 
 			const rejection = objects.getMany([corrupt.id]);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt object record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the objects store', async () => {
+		it('throws TransactionError when supplied a transaction without the objects store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				// getMany still validates a supplied transaction even when ids is empty
 				objects.getMany([], tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -346,7 +340,7 @@ describe('ObjectRepository', () => {
 			await expect(db.get(DbStore.Objects, existing.id)).resolves.toEqual(existing);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeObject();
 			await db.add(DbStore.Objects, existing);
 
@@ -357,7 +351,7 @@ describe('ObjectRepository', () => {
 						tx as unknown as Parameters<ObjectRepository['delete']>[1]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Objects, existing.id)).resolves.toEqual(existing);
 		});
 	});

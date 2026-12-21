@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { RefRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
+import {
+	AppError,
+	CorruptRecordError,
+	DatabaseError,
+	NotFoundError,
+	TransactionError,
+	ValidationError
+} from '#lib/error';
 import { afterCursor, beforeCursor, type CommitId, type Page, type Ref } from '#lib/model';
 
 import {
@@ -72,17 +79,14 @@ describe('RefRepository', () => {
 			await expect(rejection).rejects.toThrow(/Failed to create ref/);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const ref = makeRef();
 
 			const rejection = withTransaction(db, DbStore.Refs, 'readonly', null, (tx) =>
 				refs.create(ref, tx as unknown as Parameters<RefRepository['create']>[1])
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction must be opened in readwrite mode/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Refs, [ref.repoId, ref.name])).resolves.toBeUndefined();
 		});
 	});
@@ -112,25 +116,21 @@ describe('RefRepository', () => {
 			await expect(found).resolves.toEqual(ref);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeRef({ commitId: '' as unknown as CommitId });
 			await db.add(DbStore.Refs, corrupt);
 
 			const rejection = refs.get(corrupt.repoId, corrupt.name);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt ref record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the refs store', async () => {
+		it('throws TransactionError when supplied a transaction without the refs store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				refs.get(DEFAULT_REPO_ID, 'refName', tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -271,26 +271,22 @@ describe('RefRepository', () => {
 			}
 		);
 
-		it('throws DatabaseError when a stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const repoId = DEFAULT_REPO_ID;
 			const corrupt = makeRef({ repoId, commitId: '' as unknown as CommitId });
 			await db.add(DbStore.Refs, corrupt);
 
 			const rejection = refs.getPaginated(repoId);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt ref record in/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
-		it('throws DatabaseError when supplied a transaction without the refs store', async () => {
+		it('throws TransactionError when supplied a transaction without the refs store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
 				refs.getPaginated(DEFAULT_REPO_ID, undefined, 1, tx)
 			);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(
-				/Supplied transaction does not contain required store/
-			);
+			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -352,7 +348,7 @@ describe('RefRepository', () => {
 			).resolves.toBeUndefined();
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeRef();
 			const newCommitId = makeCommitId(1);
 			await db.add(DbStore.Refs, existing);
@@ -366,7 +362,7 @@ describe('RefRepository', () => {
 						tx as unknown as Parameters<RefRepository['update']>[3]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toEqual(
 				existing
 			);
@@ -407,7 +403,7 @@ describe('RefRepository', () => {
 			);
 		});
 
-		it('throws DatabaseError when supplied a readonly transaction', async () => {
+		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeRef();
 			await db.add(DbStore.Refs, existing);
 
@@ -419,7 +415,7 @@ describe('RefRepository', () => {
 						tx as unknown as Parameters<RefRepository['delete']>[2]
 					)
 				)
-			).rejects.toThrow(DatabaseError);
+			).rejects.toThrow(TransactionError);
 			await expect(db.get(DbStore.Refs, [existing.repoId, existing.name])).resolves.toEqual(
 				existing
 			);

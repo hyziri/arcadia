@@ -16,7 +16,13 @@ import {
 	type Transaction,
 	type TransactionMode
 } from '#lib/db';
-import { DatabaseError, NotFoundError, summarizeIssues, ValidationError } from '#lib/error';
+import {
+	CorruptRecordError,
+	DatabaseError,
+	NotFoundError,
+	summarizeIssues,
+	ValidationError
+} from '#lib/error';
 
 /** Maximum records that can be retrieved at once. */
 const MAX_BATCH_SIZE = 100;
@@ -332,12 +338,12 @@ export abstract class BaseRepository<
 	 * @param row - Raw value retrieved from the object store.
 	 * @param keyContext - Key or identifier context included in error messages on schema drift.
 	 * @returns The validated record output from the schema.
-	 * @throws {DatabaseError} If `row` fails schema validation.
+	 * @throws {CorruptRecordError} If `row` fails schema validation.
 	 */
 	protected parseRecord(row: unknown, keyContext: string): Value {
 		const result = v.safeParse(this.#schema, row);
 		if (!result.success) {
-			throw new DatabaseError(
+			throw new CorruptRecordError(
 				`Corrupt ${this.#entityName} record in (${this.#storeName}) (${keyContext})`,
 				{ cause: summarizeIssues(result.issues) }
 			);
