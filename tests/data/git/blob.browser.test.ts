@@ -13,7 +13,7 @@ let blobs: BlobRepository;
 
 describe('BlobRepository', () => {
 	beforeEach(async () => {
-		testDb = await createTestDb('arcadia-blob-test');
+		testDb = await createTestDb('blob');
 		db = testDb.db;
 		blobs = new BlobRepository(db);
 	});

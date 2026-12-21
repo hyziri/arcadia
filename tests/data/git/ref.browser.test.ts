@@ -23,7 +23,7 @@ let refs: RefRepository;
 
 describe('RefRepository', () => {
 	beforeEach(async () => {
-		testDb = await createTestDb('arcadia-ref-test');
+		testDb = await createTestDb('ref');
 		db = testDb.db;
 		refs = new RefRepository(db);
 	});

@@ -11,7 +11,7 @@ let db: Database;
 
 describe('withTransaction', () => {
 	beforeEach(async () => {
-		testDb = await createTestDb('arcadia-transaction-test');
+		testDb = await createTestDb('transaction');
 		db = testDb.db;
 	});
 

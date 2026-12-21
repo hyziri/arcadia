@@ -23,7 +23,7 @@ let objects: ObjectRepository;
 
 describe('ObjectRepository', () => {
 	beforeEach(async () => {
-		testDb = await createTestDb('arcadia-object-test');
+		testDb = await createTestDb('object');
 		db = testDb.db;
 		objects = new ObjectRepository(db);
 	});
