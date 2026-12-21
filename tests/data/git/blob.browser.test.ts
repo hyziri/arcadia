@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BlobRepository } from '#lib/data';
 import type { GitBlob } from '#lib/model';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, ValidationError } from '#lib/error';
+import { AppError, CorruptRecordError, DatabaseError, ValidationError } from '#lib/error';
 
 import { createTestDb, DEFAULT_BLOB_ID, makeBlob, makeBlobId, type TestDb } from '../../common';
 
@@ -59,15 +59,14 @@ describe('BlobRepository', () => {
 			await expect(db.get(DbStore.Blobs, invalid.id)).resolves.toBeUndefined();
 		});
 
-		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a duplicate exists and the stored record fails schema validation', async () => {
 			const corrupt = makeBlob({ mimeType: '' });
 			const duplicate = makeBlob({ id: corrupt.id });
 			await db.add(DbStore.Blobs, corrupt);
 
 			const rejection = blobs.create(duplicate);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt blob record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it.each<{ label: string; override: Partial<GitBlob> }>([
@@ -127,14 +126,13 @@ describe('BlobRepository', () => {
 			).resolves.toEqual(blob);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeBlob({ mimeType: '' });
 			await db.add(DbStore.Blobs, corrupt);
 
 			const rejection = blobs.get(corrupt.id);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt blob record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the blobs store', async () => {
@@ -211,14 +209,13 @@ describe('BlobRepository', () => {
 			await expect(blobs.getMany(ids)).rejects.toThrow(ValidationError);
 		});
 
-		it('throws DatabaseError when a stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const corrupt = makeBlob({ mimeType: '' });
 			await db.add(DbStore.Blobs, corrupt);
 
 			const rejection = blobs.getMany([corrupt.id]);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt blob record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the blobs store', async () => {

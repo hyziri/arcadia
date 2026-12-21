@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CommitRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
+import {
+	AppError,
+	CorruptRecordError,
+	DatabaseError,
+	NotFoundError,
+	ValidationError
+} from '#lib/error';
 import type { ObjectId } from '#lib/model';
 
 import {
@@ -68,15 +74,14 @@ describe('CommitRepository', () => {
 			await expect(db.get(DbStore.Commits, invalid.id)).resolves.toBeUndefined();
 		});
 
-		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a duplicate exists and the stored record fails schema validation', async () => {
 			const corrupt = makeCommit({ treeId: '' as unknown as ObjectId });
 			await db.add(DbStore.Commits, corrupt);
 
 			const duplicate = makeCommit({ id: corrupt.id });
 
 			const rejection = commits.create(duplicate);
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt commit record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when commit with same ID has different data', async () => {
@@ -129,14 +134,13 @@ describe('CommitRepository', () => {
 			).resolves.toEqual(commit);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeCommit({ treeId: '' as unknown as ObjectId });
 			await db.add(DbStore.Commits, corrupt);
 
 			const rejection = commits.get(corrupt.id);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt commit record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the commits store', async () => {
@@ -225,13 +229,12 @@ describe('CommitRepository', () => {
 			await expect(rejection).rejects.toThrow(/Cycle detected in commit history at/);
 		});
 
-		it('throws DatabaseError when stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when stored record fails schema validation', async () => {
 			const invalid = makeCommit({ treeId: '' as unknown as ObjectId });
 			await db.add(DbStore.Commits, invalid);
 
 			const rejection = commits.getAncestors(invalid.id);
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt commit record in/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the commits store', async () => {

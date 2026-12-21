@@ -28,6 +28,9 @@ export class AppError extends Error {
 /** Storage or IndexedDB transaction failure. */
 export class DatabaseError extends AppError {}
 
+/** Corrupt record found when attempting to read from database. */
+export class CorruptRecordError extends DatabaseError {}
+
 /** Input or boundary schema validation failure. */
 export class ValidationError extends AppError {}
 
@@ -68,6 +71,7 @@ export function describeError(err: unknown, action: string): string {
 
 /** Maps known application errors to a short, user-safe failure reason. */
 function errorReason(err: unknown): string | undefined {
+	if (err instanceof CorruptRecordError) return 'stored data is corrupt';
 	if (err instanceof DatabaseError) return 'local storage unavailable';
 	if (err instanceof ValidationError) return 'the data is invalid';
 	if (err instanceof NotFoundError) return 'the requested item was not found';

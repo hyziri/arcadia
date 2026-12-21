@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { RepoRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
+import {
+	AppError,
+	CorruptRecordError,
+	DatabaseError,
+	NotFoundError,
+	ValidationError
+} from '#lib/error';
 
 import { createTestDb, DEFAULT_REPO_ID, makeRepo, makeRepoId, type TestDb } from '../../common';
 
@@ -98,14 +104,13 @@ describe('RepoRepository', () => {
 			await expect(found).resolves.toEqual(repo);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeRepo({ headRef: '', createdAt: -1, updatedAt: 0 });
 			await db.add(DbStore.Repos, corrupt);
 
 			const rejection = repos.get(corrupt.id);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt repo record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the repos store', async () => {
@@ -183,14 +188,13 @@ describe('RepoRepository', () => {
 			await expect(repos.getMany(ids)).rejects.toThrow(ValidationError);
 		});
 
-		it('throws DatabaseError when a stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const corrupt = makeRepo({ headRef: '', createdAt: -1, updatedAt: 0 });
 			await db.add(DbStore.Repos, corrupt);
 
 			const rejection = repos.getMany([corrupt.id]);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt repo record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the repos store', async () => {

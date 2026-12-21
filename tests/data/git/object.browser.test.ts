@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ObjectRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, ValidationError } from '#lib/error';
+import { AppError, CorruptRecordError, DatabaseError, ValidationError } from '#lib/error';
 import type { GitObject } from '#lib/model';
 
 import {
@@ -81,15 +81,14 @@ describe('ObjectRepository', () => {
 			await expect(db.get(DbStore.Objects, invalid.id)).resolves.toBeUndefined();
 		});
 
-		it('throws DatabaseError when a duplicate exists and the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a duplicate exists and the stored record fails schema validation', async () => {
 			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
 			const duplicate = makeObject({ id: corrupt.id });
 			await db.add(DbStore.Objects, corrupt);
 
 			const rejection = objects.create(duplicate);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt object record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it.each<{ label: string; existing: GitObject; duplicate: GitObject }>([
@@ -202,14 +201,13 @@ describe('ObjectRepository', () => {
 			).resolves.toEqual(object);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
 			await db.add(DbStore.Objects, corrupt);
 
 			const rejection = objects.get(corrupt.id);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt object record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the objects store', async () => {
@@ -293,14 +291,13 @@ describe('ObjectRepository', () => {
 			await expect(objects.getMany(ids)).rejects.toThrow(ValidationError);
 		});
 
-		it('throws DatabaseError when a stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
 			await db.add(DbStore.Objects, corrupt);
 
 			const rejection = objects.getMany([corrupt.id]);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt object record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the objects store', async () => {

@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { RefRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import { AppError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
+import {
+	AppError,
+	CorruptRecordError,
+	DatabaseError,
+	NotFoundError,
+	ValidationError
+} from '#lib/error';
 import { afterCursor, beforeCursor, type CommitId, type Page, type Ref } from '#lib/model';
 
 import {
@@ -112,14 +118,13 @@ describe('RefRepository', () => {
 			await expect(found).resolves.toEqual(ref);
 		});
 
-		it('throws DatabaseError when the stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeRef({ commitId: '' as unknown as CommitId });
 			await db.add(DbStore.Refs, corrupt);
 
 			const rejection = refs.get(corrupt.repoId, corrupt.name);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt ref record/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the refs store', async () => {
@@ -271,15 +276,14 @@ describe('RefRepository', () => {
 			}
 		);
 
-		it('throws DatabaseError when a stored record fails schema validation', async () => {
+		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const repoId = DEFAULT_REPO_ID;
 			const corrupt = makeRef({ repoId, commitId: '' as unknown as CommitId });
 			await db.add(DbStore.Refs, corrupt);
 
 			const rejection = refs.getPaginated(repoId);
 
-			await expect(rejection).rejects.toThrow(DatabaseError);
-			await expect(rejection).rejects.toThrow(/Corrupt ref record in/);
+			await expect(rejection).rejects.toThrow(CorruptRecordError);
 		});
 
 		it('throws DatabaseError when supplied a transaction without the refs store', async () => {

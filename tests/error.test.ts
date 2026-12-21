@@ -2,6 +2,8 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 
 import {
+	AppError,
+	CorruptRecordError,
 	DatabaseError,
 	describeError,
 	NotFoundError,
@@ -10,6 +12,24 @@ import {
 } from '#lib/error';
 
 const ERROR_ACTION = 'Failed to load chats';
+
+describe('error hierarchy', () => {
+	it.each([
+		{ ErrorClass: DatabaseError, expectedName: 'DatabaseError' },
+		{ ErrorClass: CorruptRecordError, expectedName: 'CorruptRecordError' },
+		{ ErrorClass: ValidationError, expectedName: 'ValidationError' },
+		{ ErrorClass: NotFoundError, expectedName: 'NotFoundError' }
+	])('$expectedName extends AppError and sets name', ({ ErrorClass, expectedName }) => {
+		const err = new ErrorClass('test');
+		expect(err).toBeInstanceOf(AppError);
+		expect(err).toBeInstanceOf(Error);
+		expect(err.name).toBe(expectedName);
+	});
+
+	it('CorruptRecordError extends DatabaseError', () => {
+		expect(new CorruptRecordError('Corrupt repo record')).toBeInstanceOf(DatabaseError);
+	});
+});
 
 describe('summarizeIssues', () => {
 	it('maps nested issue metadata and omits raw input values', () => {
@@ -63,6 +83,12 @@ describe('summarizeIssues', () => {
 });
 
 describe('describeError', () => {
+	it('describes user-facing CorruptRecordError reason with action', () => {
+		expect(describeError(new CorruptRecordError('Corrupt repo record'), ERROR_ACTION)).toEqual(
+			`${ERROR_ACTION}: stored data is corrupt`
+		);
+	});
+
 	it('describes user-facing DatabaseError reason with action', () => {
 		expect(
 			describeError(new DatabaseError('Database connection failed'), ERROR_ACTION)
