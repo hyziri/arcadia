@@ -74,7 +74,8 @@ export const CommitSchema = v.pipe(
 			'Commit cannot reference itself as its parent'
 		),
 		['parentId']
-	)
+	),
+	v.readonly()
 );
 
 /**
@@ -85,8 +86,8 @@ export const CommitSchema = v.pipe(
  * domain schemas.
  */
 export const TreeEntrySchema = v.variant('kind', [
-	v.object({ kind: v.literal('object'), id: ObjectIdSchema }),
-	v.object({ kind: v.literal('blob'), id: BlobIdSchema })
+	v.pipe(v.object({ kind: v.literal('object'), id: ObjectIdSchema }), v.readonly()),
+	v.pipe(v.object({ kind: v.literal('blob'), id: BlobIdSchema }), v.readonly())
 ]);
 
 /**
@@ -96,28 +97,35 @@ export const TreeEntrySchema = v.variant('kind', [
  * leaf holding serialized domain data.
  */
 export const GitObjectSchema = v.variant('type', [
-	v.object({
-		type: v.literal('tree'),
-		id: ObjectIdSchema,
-		entries: v.pipe(
-			v.record(
-				v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
-				TreeEntrySchema
-			),
-			v.maxEntries(MAX_TREE_ENTRIES)
-		)
-	}),
-	v.object({
-		type: v.literal('json'),
-		id: ObjectIdSchema,
-		data: v.pipe(
-			v.unknown(),
-			v.check(
-				isWithinObjectSizeLimit,
-				`JSON object data must be JSON-serializable and not exceed ${MAX_OBJECT_SIZE_BYTES} bytes`
+	v.pipe(
+		v.object({
+			type: v.literal('tree'),
+			id: ObjectIdSchema,
+			entries: v.pipe(
+				v.record(
+					v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
+					TreeEntrySchema
+				),
+				v.maxEntries(MAX_TREE_ENTRIES),
+				v.readonly()
 			)
-		)
-	})
+		}),
+		v.readonly()
+	),
+	v.pipe(
+		v.object({
+			type: v.literal('json'),
+			id: ObjectIdSchema,
+			data: v.pipe(
+				v.unknown(),
+				v.check(
+					isWithinObjectSizeLimit,
+					`JSON object data must be JSON-serializable and not exceed ${MAX_OBJECT_SIZE_BYTES} bytes`
+				)
+			)
+		}),
+		v.readonly()
+	)
 ]);
 
 /**
@@ -126,11 +134,14 @@ export const GitObjectSchema = v.variant('type', [
  * Used for media assets such as character card PNGs so identical bytes are
  * stored once across commits and cloned repositories.
  */
-export const GitBlobSchema = v.object({
-	id: BlobIdSchema,
-	mimeType: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
-	data: v.pipe(v.instance(Uint8Array), v.maxLength(MAX_BLOB_SIZE_BYTES))
-});
+export const GitBlobSchema = v.pipe(
+	v.object({
+		id: BlobIdSchema,
+		mimeType: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
+		data: v.pipe(v.instance(Uint8Array), v.maxLength(MAX_BLOB_SIZE_BYTES))
+	}),
+	v.readonly()
+);
 
 /** Repository metadata record. */
 export type Repo = v.InferOutput<typeof RepoSchema>;
