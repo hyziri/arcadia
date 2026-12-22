@@ -179,6 +179,126 @@ describe('ObjectRepository', () => {
 		});
 	});
 
+	describe('createMany', () => {
+		it('persists multiple valid objects and returns a map keyed by ID', async () => {
+			const first = makeJsonObject({ id: makeObjectId(1), data: { a: 1 } });
+			const second = makeTreeObject({ id: makeObjectId(2) });
+
+			await expect(objects.createMany([first, second])).resolves.toEqual(
+				new Map([
+					[first.id, first],
+					[second.id, second]
+				])
+			);
+			await expect(db.get(DbStore.Objects, first.id)).resolves.toEqual(first);
+			await expect(db.get(DbStore.Objects, second.id)).resolves.toEqual(second);
+		});
+
+		it('returns an empty map when given an empty array', async () => {
+			await expect(objects.createMany([])).resolves.toEqual(new Map());
+		});
+
+		it('returns existing matching objects without overwriting and deduplicates in-batch duplicates', async () => {
+			const existing = makeJsonObject({ id: makeObjectId(1), data: { a: 1 } });
+			const created = makeTreeObject({ id: makeObjectId(2) });
+			await db.add(DbStore.Objects, existing);
+
+			await expect(
+				objects.createMany([
+					existing,
+					makeJsonObject({ id: existing.id, data: { a: 1 } }),
+					created
+				])
+			).resolves.toEqual(
+				new Map([
+					[existing.id, existing],
+					[created.id, created]
+				])
+			);
+			await expect(db.get(DbStore.Objects, created.id)).resolves.toEqual(created);
+		});
+
+		it('participates in a caller-owned readwrite transaction and rolls back on abort', async () => {
+			class AbortError extends AppError {}
+			const first = makeJsonObject({ id: makeObjectId(1) });
+			const second = makeTreeObject({ id: makeObjectId(2) });
+
+			await expect(
+				withTransaction(db, DbStore.Objects, 'readwrite', null, async (tx) => {
+					await objects.createMany([first, second], tx);
+					throw new AbortError('rollback');
+				})
+			).rejects.toThrow(AbortError);
+			await expect(db.get(DbStore.Objects, first.id)).resolves.toBeUndefined();
+			await expect(db.get(DbStore.Objects, second.id)).resolves.toBeUndefined();
+		});
+
+		it('throws ValidationError when any object fails schema validation without writing', async () => {
+			const valid = makeJsonObject({ id: makeObjectId(1) });
+			const invalid = makeJsonObject({ id: makeObjectId(2), data: undefined });
+
+			const rejection = objects.createMany([valid, invalid]);
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/Invalid object record/);
+			await expect(db.get(DbStore.Objects, valid.id)).resolves.toBeUndefined();
+		});
+
+		it('throws ValidationError when duplicate IDs in batch have different data', async () => {
+			const first = makeJsonObject({ id: makeObjectId(1), data: { a: 1 } });
+			const conflicting = makeJsonObject({ id: makeObjectId(1), data: { a: 2 } });
+
+			const rejection = objects.createMany([first, conflicting]);
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(
+				/Duplicate object.*in batch has different data/
+			);
+			await expect(db.get(DbStore.Objects, first.id)).resolves.toBeUndefined();
+		});
+
+		it('throws ValidationError when unique object count exceeds max batch size', async () => {
+			const batch = Array.from({ length: 101 }, (_, i) =>
+				makeJsonObject({ id: makeObjectId(i) })
+			);
+
+			const rejection = objects.createMany(batch);
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/Batch size must not exceed/);
+		});
+
+		it('throws CorruptRecordError when an existing stored object fails schema validation', async () => {
+			const corrupt = makeJsonObject({ id: makeObjectId(1), data: undefined });
+			const duplicate = makeJsonObject({ id: makeObjectId(1), data: { a: 1 } });
+			const fresh = makeJsonObject({ id: makeObjectId(2), data: { b: 2 } });
+			await db.add(DbStore.Objects, corrupt);
+
+			await expect(objects.createMany([fresh, duplicate])).rejects.toThrow(
+				CorruptRecordError
+			);
+			await expect(db.get(DbStore.Objects, fresh.id)).resolves.toBeUndefined();
+		});
+
+		it('throws DatabaseError when an existing object has different data', async () => {
+			const existing = makeJsonObject({ id: makeObjectId(1), data: { a: 1 } });
+			const conflicting = makeJsonObject({ id: makeObjectId(1), data: { a: 2 } });
+			const fresh = makeJsonObject({ id: makeObjectId(2), data: { b: 2 } });
+			await db.add(DbStore.Objects, existing);
+
+			await expect(objects.createMany([fresh, conflicting])).rejects.toThrow(DatabaseError);
+			await expect(db.get(DbStore.Objects, fresh.id)).resolves.toBeUndefined();
+		});
+
+		it('throws TransactionError when supplied a readonly transaction even for empty list', async () => {
+			const rejection = withTransaction(db, DbStore.Objects, 'readonly', null, (tx) =>
+				objects.createMany(
+					[],
+					tx as unknown as Parameters<ObjectRepository['createMany']>[1]
+				)
+			);
+
+			await expect(rejection).rejects.toThrow(TransactionError);
+		});
+	});
+
 	describe('get', () => {
 		it('returns the stored object when it exists', async () => {
 			const existing = makeObject();

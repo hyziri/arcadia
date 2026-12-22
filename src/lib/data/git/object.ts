@@ -42,6 +42,28 @@ export class ObjectRepository extends BaseRepository<typeof DbStore.Objects> {
 	}
 
 	/**
+	 * Persists a batch of {@link GitObject} records atomically, returning existing matching
+	 * records when an object with the same ID already exists.
+	 *
+	 * @param objects - Object records to create.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @returns A map of {@link ObjectId} to newly persisted or existing validated {@link GitObject} records.
+	 * @throws {ValidationError} If any object fails schema validation, duplicate IDs in `objects` conflict, or unique object count exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, a stored record fails schema validation, an existing object with the same ID has different data, or the IndexedDB operation fails.
+	 */
+	async createMany(
+		objects: GitObject[],
+		transaction?: Transaction<'readwrite'>
+	): Promise<Map<ObjectId, GitObject>> {
+		return this.createManyIdempotentRecords(
+			objects,
+			(object) => object.id,
+			objectsEqual,
+			transaction
+		);
+	}
+
+	/**
 	 * Retrieves a {@link GitObject} record by ID.
 	 *
 	 * @param id - Identifier of the object to retrieve.

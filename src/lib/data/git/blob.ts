@@ -42,6 +42,23 @@ export class BlobRepository extends BaseRepository<typeof DbStore.Blobs> {
 	}
 
 	/**
+	 * Persists a batch of {@link GitBlob} records atomically, returning existing matching
+	 * records when a blob with the same ID already exists.
+	 *
+	 * @param blobs - Blob records to create.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @returns A map of {@link BlobId} to newly persisted or existing validated {@link GitBlob} records.
+	 * @throws {ValidationError} If any blob fails schema validation, duplicate IDs in `blobs` conflict, or unique blob count exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, a stored record fails schema validation, an existing blob with the same ID has different data, or the IndexedDB operation fails.
+	 */
+	async createMany(
+		blobs: GitBlob[],
+		transaction?: Transaction<'readwrite'>
+	): Promise<Map<BlobId, GitBlob>> {
+		return this.createManyIdempotentRecords(blobs, (blob) => blob.id, blobsEqual, transaction);
+	}
+
+	/**
 	 * Retrieves a {@link GitBlob} record by ID.
 	 *
 	 * @param id - Identifier of the blob to retrieve.

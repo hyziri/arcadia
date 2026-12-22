@@ -150,6 +150,93 @@ export abstract class BaseRepository<
 	}
 
 	/**
+	 * Persists a batch of records idempotently within a single transaction, returning existing
+	 * matching records when a key already exists.
+	 *
+	 * @param records - Records to persist.
+	 * @param getKey - Extracts the primary key from each validated record.
+	 * @param isEqual - Predicate comparing an existing or in-batch duplicate record with the validated input on key collision.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @param formatKey - Formatter for key context included in error messages (defaults to `String`).
+	 * @returns A map of keys to persisted or existing validated records.
+	 * @throws {ValidationError} If any record fails schema validation, duplicate keys in `records` conflict, or unique record count exceeds {@link MAX_BATCH_SIZE}.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required mode or store, a stored record fails schema validation, an existing record has different data, or the IndexedDB operation fails.
+	 */
+	protected async createManyIdempotentRecords(
+		records: Value[],
+		getKey: (record: Value) => Key,
+		isEqual: (a: Value, b: Value) => boolean,
+		transaction?: Transaction<'readwrite'>,
+		formatKey: (key: Key) => string = String
+	): Promise<Map<Key, Value>> {
+		const validated = records.map((record) => this.validate(record));
+		const uniqueByKey = new Map<Key, Value>();
+
+		for (const record of validated) {
+			const key = getKey(record);
+			const existingInBatch = uniqueByKey.get(key);
+			if (existingInBatch !== undefined) {
+				if (!isEqual(existingInBatch, record)) {
+					throw new ValidationError(
+						`Duplicate ${this.#entityName} (${formatKey(key)}) in batch has different data`
+					);
+				}
+				continue;
+			}
+			uniqueByKey.set(key, record);
+		}
+
+		if (uniqueByKey.size > MAX_BATCH_SIZE) {
+			throw new ValidationError(
+				`Batch size must not exceed ${MAX_BATCH_SIZE}, got ${uniqueByKey.size}`
+			);
+		}
+		if (uniqueByKey.size === 0 && !transaction) {
+			return new Map();
+		}
+
+		const entries = [...uniqueByKey.entries()];
+		return this.withTransaction('readwrite', transaction, async (tx) => {
+			const store = tx.objectStore(this.#storeName);
+			const result = new Map<Key, Value>();
+
+			const existingRows = await Promise.all(
+				entries.map(([key]) =>
+					wrapDatabaseError(
+						store.get(key),
+						`Failed to get ${this.#entityName} (${formatKey(key)})`
+					)
+				)
+			);
+
+			await Promise.all(
+				entries.map(async ([key, record], index) => {
+					const existing = existingRows[index];
+					if (existing === undefined) {
+						await wrapDatabaseError(
+							store.add(record),
+							`Failed to create ${this.#entityName} (${formatKey(key)})`
+						);
+						result.set(key, record);
+						return;
+					}
+
+					const keyContext = formatKey(key);
+					const existingRecord = this.parseRecord(existing, keyContext);
+					if (!isEqual(existingRecord, record)) {
+						throw new DatabaseError(
+							`${this.#entityName} (${keyContext}) already exists with different data`
+						);
+					}
+					result.set(key, existingRecord);
+				})
+			);
+
+			return result;
+		});
+	}
+
+	/**
 	 * Retrieves a record by its primary key.
 	 *
 	 * @param key - Primary key of the record to retrieve.
