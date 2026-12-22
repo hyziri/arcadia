@@ -18,6 +18,7 @@ import {
 	DEFAULT_REPO_ID,
 	makeCommitId,
 	makeRef,
+	makeRefName,
 	makeRepoId,
 	type TestDb
 } from '../../common';
@@ -127,7 +128,7 @@ describe('RefRepository', () => {
 
 		it('throws TransactionError when supplied a transaction without the refs store', async () => {
 			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
-				refs.get(DEFAULT_REPO_ID, 'refName', tx)
+				refs.get(DEFAULT_REPO_ID, DEFAULT_REF_NAME, tx)
 			);
 
 			await expect(rejection).rejects.toThrow(TransactionError);
@@ -137,8 +138,8 @@ describe('RefRepository', () => {
 	describe('getPaginated', () => {
 		it('returns first page of refs sorted by name with null cursors when total fits within limit', async () => {
 			const repoId = DEFAULT_REPO_ID;
-			const first = makeRef({ repoId, name: 'a' });
-			const second = makeRef({ repoId, name: 'b' });
+			const first = makeRef({ repoId, name: makeRefName(1) });
+			const second = makeRef({ repoId, name: makeRefName(2) });
 			const firstPage: RefPage = {
 				entries: [first, second],
 				beforeCursor: null,
@@ -165,8 +166,8 @@ describe('RefRepository', () => {
 		it('only returns refs belonging to the requested repoId', async () => {
 			const targetRepoId = DEFAULT_REPO_ID;
 			const altRepoId = makeRepoId(2);
-			const targetRef = makeRef({ repoId: targetRepoId, name: 'main' });
-			const altRef = makeRef({ repoId: altRepoId, name: 'main' });
+			const targetRef = makeRef({ repoId: targetRepoId, name: DEFAULT_REF_NAME });
+			const altRef = makeRef({ repoId: altRepoId, name: DEFAULT_REF_NAME });
 			const expected: RefPage = {
 				entries: [targetRef],
 				beforeCursor: null,
@@ -179,8 +180,8 @@ describe('RefRepository', () => {
 
 		it('returns afterCursor when more refs exist beyond the limit', async () => {
 			const repoId = DEFAULT_REPO_ID;
-			const first = makeRef({ repoId, name: 'a' });
-			const second = makeRef({ repoId, name: 'b' });
+			const first = makeRef({ repoId, name: makeRefName(1) });
+			const second = makeRef({ repoId, name: makeRefName(2) });
 			const firstPage: RefPage = {
 				entries: [first],
 				beforeCursor: null,
@@ -195,8 +196,8 @@ describe('RefRepository', () => {
 
 		it('returns next page with beforeCursor when afterCursor is supplied', async () => {
 			const repoId = DEFAULT_REPO_ID;
-			const first = makeRef({ repoId, name: 'a' });
-			const second = makeRef({ repoId, name: 'b' });
+			const first = makeRef({ repoId, name: makeRefName(1) });
+			const second = makeRef({ repoId, name: makeRefName(2) });
 			const secondPage: RefPage = {
 				entries: [second],
 				beforeCursor: beforeCursor(second.name),
@@ -211,10 +212,10 @@ describe('RefRepository', () => {
 
 		it('returns previous page in ascending order when beforeCursor is supplied', async () => {
 			const repoId = DEFAULT_REPO_ID;
-			const first = makeRef({ repoId, name: 'a' });
-			const second = makeRef({ repoId, name: 'b' });
-			const third = makeRef({ repoId, name: 'c' });
-			const fourth = makeRef({ repoId, name: 'd' });
+			const first = makeRef({ repoId, name: makeRefName(1) });
+			const second = makeRef({ repoId, name: makeRefName(2) });
+			const third = makeRef({ repoId, name: makeRefName(3) });
+			const fourth = makeRef({ repoId, name: makeRefName(4) });
 			const previousPage: RefPage = {
 				entries: [second, third],
 				beforeCursor: beforeCursor(second.name),
@@ -229,8 +230,8 @@ describe('RefRepository', () => {
 
 		it('returns null beforeCursor when beforeCursor reaches the start of the list', async () => {
 			const repoId = DEFAULT_REPO_ID;
-			const first = makeRef({ repoId, name: 'a' });
-			const second = makeRef({ repoId, name: 'b' });
+			const first = makeRef({ repoId, name: makeRefName(1) });
+			const second = makeRef({ repoId, name: makeRefName(2) });
 			const previousPage: RefPage = {
 				entries: [first],
 				beforeCursor: null,
@@ -245,8 +246,8 @@ describe('RefRepository', () => {
 
 		it('reads uncommitted writes within a caller-supplied transaction', async () => {
 			const repoId = DEFAULT_REPO_ID;
-			const existing = makeRef({ repoId, name: 'a' });
-			const created = makeRef({ repoId, name: 'b' });
+			const existing = makeRef({ repoId, name: makeRefName(1) });
+			const created = makeRef({ repoId, name: makeRefName(2) });
 			const expected: RefPage = {
 				entries: [existing, created],
 				beforeCursor: null,

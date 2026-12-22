@@ -16,6 +16,7 @@ export {
 	DEFAULT_OBJECT_ID,
 	DEFAULT_BLOB_ID,
 	makeRepoId,
+	makeRefName,
 	makeCommitId,
 	makeObjectId,
 	makeBlobId,

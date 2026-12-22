@@ -8,10 +8,15 @@
 
 import * as v from 'valibot';
 
-import { RepoIdSchema, CommitIdSchema, BlobIdSchema, ObjectIdSchema } from './identifier';
+import {
+	RepoIdSchema,
+	RefNameSchema,
+	CommitIdSchema,
+	BlobIdSchema,
+	ObjectIdSchema
+} from './identifier';
+import { MAX_METADATA_STRING_LENGTH } from './constant';
 
-/** Maximum character length for git string metadata fields (ref names, commit messages, tree keys, MIME types). */
-const MAX_METADATA_STRING_LENGTH = 255;
 /** Maximum size limit for a git object's data. */
 export const MAX_OBJECT_SIZE_BYTES = 1 * 1024 * 1024; // 1 MiB
 /** Maximum size limit for a git blob's data. */
@@ -23,13 +28,6 @@ const textEncoder = new TextEncoder();
 
 /** Non-negative integer Unix epoch timestamp in milliseconds. */
 export const TimestampSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
-
-/** Non-empty branch or ref name (e.g. `"main"`, `"draft"`). */
-export const RefNameSchema = v.pipe(
-	v.string(),
-	v.minLength(1),
-	v.maxLength(MAX_METADATA_STRING_LENGTH)
-);
 
 /**
  * Repository metadata tracking the active branch ref.

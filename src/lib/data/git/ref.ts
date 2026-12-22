@@ -15,6 +15,7 @@ import {
 	type KeysetCursor,
 	type Page,
 	type Ref,
+	type RefName,
 	type RepoId
 } from '#lib/model';
 
@@ -68,7 +69,7 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 * @returns The validated {@link Ref} record, or `null` if not found.
 	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
-	async get(repoId: RepoId, refName: string, transaction?: Transaction): Promise<Ref | null> {
+	async get(repoId: RepoId, refName: RefName, transaction?: Transaction): Promise<Ref | null> {
 		return this.getRecord([repoId, refName], transaction, formatRefKey(repoId, refName));
 	}
 
@@ -172,7 +173,7 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 */
 	async update(
 		repoId: RepoId,
-		refName: string,
+		refName: RefName,
 		commitId: CommitId | null,
 		transaction?: Transaction<'readwrite'>
 	): Promise<Ref> {
@@ -194,7 +195,7 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 */
 	async delete(
 		repoId: RepoId,
-		refName: string,
+		refName: RefName,
 		transaction?: Transaction<'readwrite'>
 	): Promise<void> {
 		return this.deleteRecord([repoId, refName], transaction, formatRefKey(repoId, refName));
