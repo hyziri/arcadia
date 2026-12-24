@@ -22,10 +22,14 @@ export {
 	makeBlobId,
 	makeRepo,
 	makeRef,
+	makeCommitInput,
 	makeCommit,
+	makeTreeObjectInput,
 	makeTreeObject,
+	makeJsonObjectInput,
 	makeJsonObject,
 	makeObject,
+	makeBlobInput,
 	makeBlob
 } from './git';
 
