@@ -2,14 +2,13 @@
  * Content-addressed git service for versioned repositories, refs, commits, objects, and blobs.
  *
  * Orchestrates multi-store transactional workflows across the git persistence layer and
- * provides {@link prepareCommit} to hash commits, objects, and blobs into a {@link CommitInput}
- * before opening an IndexedDB transaction.
- * ```
+ * provides {@link prepareObjects}, {@link prepareBlobs}, and {@link prepareCommit} to hash
+ * blobs, objects, and commits into a {@link CommitInput} before opening an IndexedDB transaction.
  */
 
 import { BlobRepository, CommitRepository, ObjectRepository, RefRepository } from '#lib/data';
 import type { Database, Transaction } from '#lib/db';
-import type { Commit, RefName, RepoId } from '#lib/model';
+import type { Commit, CommitId, RefName, RepoId } from '#lib/model';
 
 import {
 	CommitService,
@@ -81,5 +80,35 @@ export class GitService {
 		transaction?: Transaction<'readwrite'>
 	): Promise<Commit> {
 		return this.commitService.createCommit(id, refName, input, transaction);
+	}
+
+	/**
+	 * Retrieves a {@link Commit} record by ID.
+	 *
+	 * @param commitId - Content-addressed identifier of the commit to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns The {@link Commit} record, or `null` if not found.
+	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getCommit(commitId: CommitId, transaction?: Transaction): Promise<Commit | null> {
+		return this.commits.get(commitId, transaction);
+	}
+
+	/**
+	 * Walks and retrieves the ancestor chain starting at `commitId`.
+	 *
+	 * @param commitId - Starting commit ID to walk ancestors from.
+	 * @param limit - Optional maximum number of commits to return.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns Ordered list of {@link Commit} records beginning with the commit for `commitId`, followed by its ancestors in reverse chronological parent order.
+	 * @throws {ValidationError} If `limit` is invalid.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a cycle or missing ancestor is detected, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getCommitAncestors(
+		commitId: CommitId,
+		limit?: number,
+		transaction?: Transaction
+	): Promise<Commit[]> {
+		return this.commits.getAncestors(commitId, limit, transaction);
 	}
 }

@@ -22,6 +22,7 @@ import {
 
 import {
 	createTestDb,
+	DEFAULT_COMMIT_ID,
 	DEFAULT_REF_NAME,
 	DEFAULT_REPO_ID,
 	makeBlob,
@@ -619,6 +620,71 @@ describe('GitService (commit)', () => {
 			await expect(
 				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
 			).rejects.toThrow(ValidationError);
+		});
+	});
+
+	describe('getCommit', () => {
+		it('returns the commit when it exists', async () => {
+			const existing = makeCommit();
+			await db.add(DbStore.Commits, existing);
+
+			await expect(git.getCommit(existing.id)).resolves.toEqual(existing);
+		});
+
+		it('participates in a caller-supplied transaction', async () => {
+			const commit = makeCommit();
+
+			await expect(
+				withTransaction(db, DbStore.Commits, 'readwrite', null, async (tx) => {
+					await tx.objectStore(DbStore.Commits).add(commit);
+					return git.getCommit(commit.id, tx);
+				})
+			).resolves.toEqual(commit);
+		});
+
+		it('propagates TransactionError when a supplied transaction lacks the required store', async () => {
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
+				git.getCommit(DEFAULT_COMMIT_ID, tx)
+			);
+
+			await expect(rejection).rejects.toThrow(TransactionError);
+		});
+	});
+
+	describe('getCommitAncestors', () => {
+		it('returns commitId followed by its ancestors in reverse chronological parent order', async () => {
+			const root = makeCommit({ id: makeCommitId(3), parentId: null });
+			const parent = makeCommit({ id: makeCommitId(2), parentId: root.id });
+			const head = makeCommit({ parentId: parent.id });
+			await Promise.all([root, parent, head].map((c) => db.add(DbStore.Commits, c)));
+
+			await expect(git.getCommitAncestors(head.id)).resolves.toEqual([head, parent, root]);
+		});
+
+		it('stops at limit when more ancestors exist', async () => {
+			const root = makeCommit({ id: makeCommitId(3), parentId: null });
+			const parent = makeCommit({ id: makeCommitId(2), parentId: root.id });
+			const head = makeCommit({ parentId: parent.id });
+			await Promise.all([root, parent, head].map((c) => db.add(DbStore.Commits, c)));
+
+			await expect(git.getCommitAncestors(head.id, 2)).resolves.toEqual([head, parent]);
+		});
+
+		it('participates in a caller-supplied transaction', async () => {
+			const parent = makeCommit({ id: makeCommitId(2), parentId: null });
+			const uncommittedHead = makeCommit({ parentId: parent.id });
+			await db.add(DbStore.Commits, parent);
+
+			await expect(
+				withTransaction(db, DbStore.Commits, 'readwrite', null, async (tx) => {
+					await tx.objectStore(DbStore.Commits).add(uncommittedHead);
+					return git.getCommitAncestors(uncommittedHead.id, undefined, tx);
+				})
+			).resolves.toEqual([uncommittedHead, parent]);
+		});
+
+		it('propagates NotFoundError when starting commit does not exist', async () => {
+			await expect(git.getCommitAncestors(DEFAULT_COMMIT_ID)).rejects.toThrow(NotFoundError);
 		});
 	});
 });
