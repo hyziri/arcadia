@@ -430,6 +430,84 @@ describe('ObjectRepository', () => {
 		});
 	});
 
+	describe('existsMany', () => {
+		it('returns existing object IDs when they exist', async () => {
+			const first = makeJsonObject({ id: makeObjectId(1) });
+			const second = makeTreeObject({ id: makeObjectId(2) });
+			await Promise.all([first, second].map((o) => db.add(DbStore.Objects, o)));
+
+			await expect(objects.existsMany([first.id, second.id])).resolves.toEqual(
+				new Set([first.id, second.id])
+			);
+		});
+
+		it('deduplicates requested IDs and omits missing objects', async () => {
+			const existing = makeObject({ id: makeObjectId(1) });
+			const missingId = makeObjectId(2);
+			await db.add(DbStore.Objects, existing);
+
+			await expect(
+				objects.existsMany([existing.id, existing.id, missingId])
+			).resolves.toEqual(new Set([existing.id]));
+		});
+
+		it('returns empty set when no ids are provided', async () => {
+			const existing = makeObject();
+			await db.add(DbStore.Objects, existing);
+
+			await expect(objects.existsMany([])).resolves.toEqual(new Set());
+		});
+
+		it('returns empty set when no stored objects were found', async () => {
+			const existing = makeObject({ id: makeObjectId(1) });
+			const missingId = makeObjectId(2);
+			await db.add(DbStore.Objects, existing);
+
+			await expect(objects.existsMany([missingId])).resolves.toEqual(new Set());
+		});
+
+		it('reads uncommitted writes within a caller-owned transaction', async () => {
+			const existing = makeObject({ id: makeObjectId(1) });
+			const uncommitted = makeObject({ id: makeObjectId(2) });
+			await db.add(DbStore.Objects, existing);
+
+			const found = await withTransaction(
+				db,
+				DbStore.Objects,
+				'readwrite',
+				null,
+				async (tx) => {
+					await tx.objectStore(DbStore.Objects).add(uncommitted);
+					return objects.existsMany([existing.id, uncommitted.id], tx);
+				}
+			);
+
+			expect(found).toEqual(new Set([existing.id, uncommitted.id]));
+		});
+
+		it('does not throw CorruptRecordError when a stored record fails schema validation', async () => {
+			const corrupt = makeObject({ type: 'invalid' as unknown as 'json' });
+			await db.add(DbStore.Objects, corrupt);
+
+			await expect(objects.existsMany([corrupt.id])).resolves.toEqual(new Set([corrupt.id]));
+		});
+
+		it('throws ValidationError when batch exceeds max batch size', async () => {
+			const ids = Array.from({ length: 101 }, (_, i) => makeObjectId(i));
+
+			await expect(objects.existsMany(ids)).rejects.toThrow(ValidationError);
+		});
+
+		it('throws TransactionError when supplied a transaction without the objects store', async () => {
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
+				// existsMany still validates a supplied transaction even when ids is empty
+				objects.existsMany([], tx)
+			);
+
+			await expect(rejection).rejects.toThrow(TransactionError);
+		});
+	});
+
 	describe('delete', () => {
 		it('removes an existing object record', async () => {
 			const existing = makeObject();

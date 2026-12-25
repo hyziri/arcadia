@@ -84,6 +84,19 @@ export class BlobRepository extends BaseRepository<typeof DbStore.Blobs> {
 	}
 
 	/**
+	 * Checks existence of a batch of {@link GitBlob} records by IDs.
+	 *
+	 * @param ids - Identifiers of the blobs to check.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A set of {@link BlobId}s for matching blobs found (missing IDs are omitted).
+	 * @throws {ValidationError} If the number of unique `ids` exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async existsMany(ids: BlobId[], transaction?: Transaction): Promise<Set<BlobId>> {
+		return this.existsManyRecords(ids, transaction);
+	}
+
+	/**
 	 * Deletes an unreferenced {@link GitBlob} record by ID.
 	 *
 	 * Intended only for garbage collection; normal workflows should delete

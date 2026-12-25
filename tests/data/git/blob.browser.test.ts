@@ -333,6 +333,77 @@ describe('BlobRepository', () => {
 		});
 	});
 
+	describe('existsMany', () => {
+		it('returns existing blob IDs when they exist', async () => {
+			const first = makeBlob({ id: makeBlobId(1), data: new Uint8Array([1, 2]) });
+			const second = makeBlob({ id: makeBlobId(2), data: new Uint8Array([3, 4]) });
+			await Promise.all([first, second].map((b) => db.add(DbStore.Blobs, b)));
+
+			await expect(blobs.existsMany([first.id, second.id])).resolves.toEqual(
+				new Set([first.id, second.id])
+			);
+		});
+
+		it('deduplicates requested IDs and omits missing blobs', async () => {
+			const existing = makeBlob({ id: makeBlobId(1), data: new Uint8Array([1, 2]) });
+			const missingId = makeBlobId(2);
+			await db.add(DbStore.Blobs, existing);
+
+			await expect(blobs.existsMany([existing.id, existing.id, missingId])).resolves.toEqual(
+				new Set([existing.id])
+			);
+		});
+
+		it('returns empty set when no ids are provided', async () => {
+			const existing = makeBlob();
+			await db.add(DbStore.Blobs, existing);
+
+			await expect(blobs.existsMany([])).resolves.toEqual(new Set());
+		});
+
+		it('returns empty set when no stored blobs were found', async () => {
+			const existing = makeBlob({ id: makeBlobId(1) });
+			const missingId = makeBlobId(2);
+			await db.add(DbStore.Blobs, existing);
+
+			await expect(blobs.existsMany([missingId])).resolves.toEqual(new Set());
+		});
+
+		it('reads uncommitted writes within a caller-owned transaction', async () => {
+			const existing = makeBlob({ id: makeBlobId(1) });
+			const uncommitted = makeBlob({ id: makeBlobId(2) });
+			await db.add(DbStore.Blobs, existing);
+
+			await expect(
+				withTransaction(db, DbStore.Blobs, 'readwrite', null, async (tx) => {
+					await blobs.create(uncommitted, tx);
+					return blobs.existsMany([existing.id, uncommitted.id], tx);
+				})
+			).resolves.toEqual(new Set([existing.id, uncommitted.id]));
+		});
+
+		it('does not throw CorruptRecordError when a stored record fails schema validation', async () => {
+			const corrupt = makeBlob({ mimeType: '' });
+			await db.add(DbStore.Blobs, corrupt);
+
+			await expect(blobs.existsMany([corrupt.id])).resolves.toEqual(new Set([corrupt.id]));
+		});
+
+		it('throws ValidationError when batch exceeds max batch size', async () => {
+			const ids = Array.from({ length: 101 }, (_, i) => makeBlobId(i));
+			await expect(blobs.existsMany(ids)).rejects.toThrow(ValidationError);
+		});
+
+		it('throws TransactionError when supplied a transaction without the blobs store', async () => {
+			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
+				// existsMany still validates a supplied transaction even when ids is empty
+				blobs.existsMany([], tx)
+			);
+
+			await expect(rejection).rejects.toThrow(TransactionError);
+		});
+	});
+
 	describe('delete', () => {
 		it('removes an existing blob record', async () => {
 			const existing = makeBlob();

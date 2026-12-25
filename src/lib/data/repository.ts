@@ -312,6 +312,53 @@ export abstract class BaseRepository<
 	}
 
 	/**
+	 * Checks existence of a batch of records by their primary keys.
+	 *
+	 * @param keys - Primary keys of the records to check.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @param formatKey - Formatter for key context included in error messages (defaults to `String`).
+	 * @returns A set of keys for matching records found in the store (missing keys are omitted).
+	 * @throws {ValidationError} If the number of unique `keys` exceeds {@link MAX_BATCH_SIZE}.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	protected async existsManyRecords(
+		keys: Key[],
+		transaction?: Transaction,
+		formatKey: (key: Key) => string = String
+	): Promise<Set<Key>> {
+		const uniqueKeys = [...new Set(keys)];
+		if (uniqueKeys.length > MAX_BATCH_SIZE) {
+			throw new ValidationError(
+				`Batch size must not exceed ${MAX_BATCH_SIZE}, got ${uniqueKeys.length}`
+			);
+		}
+		if (uniqueKeys.length === 0 && !transaction) {
+			return new Set();
+		}
+
+		const foundKeys = await this.withTransaction('readonly', transaction, (tx) => {
+			const store = tx.objectStore(this.#storeName);
+			return Promise.all(
+				uniqueKeys.map((key) =>
+					wrapDatabaseError(
+						store.getKey(key),
+						`Failed to check existence of ${this.#entityName} (${formatKey(key)})`
+					)
+				)
+			);
+		});
+
+		const result = new Set<Key>();
+		for (let i = 0; i < uniqueKeys.length; i++) {
+			if (foundKeys[i] !== undefined) {
+				result.add(uniqueKeys[i]);
+			}
+		}
+
+		return result;
+	}
+
+	/**
 	 * Updates an existing record.
 	 *
 	 * @param key - Primary key of the record to update.

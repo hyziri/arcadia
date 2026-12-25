@@ -89,6 +89,19 @@ export class ObjectRepository extends BaseRepository<typeof DbStore.Objects> {
 	}
 
 	/**
+	 * Checks existence of a batch of {@link GitObject} records by IDs.
+	 *
+	 * @param ids - Identifiers of the objects to check.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A set of {@link ObjectId}s for matching objects found (missing IDs are omitted).
+	 * @throws {ValidationError} If the number of unique `ids` exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async existsMany(ids: ObjectId[], transaction?: Transaction): Promise<Set<ObjectId>> {
+		return this.existsManyRecords(ids, transaction);
+	}
+
+	/**
 	 * Deletes an unreferenced {@link GitObject} record by ID.
 	 *
 	 * Intended only for garbage collection; normal workflows should delete
