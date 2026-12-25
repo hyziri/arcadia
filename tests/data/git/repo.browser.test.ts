@@ -10,8 +10,16 @@ import {
 	TransactionError,
 	ValidationError
 } from '#lib/error';
+import type { RefName } from '#lib/model';
 
-import { createTestDb, DEFAULT_REPO_ID, makeRepo, makeRepoId, type TestDb } from '../../common';
+import {
+	createTestDb,
+	DEFAULT_REPO_ID,
+	makeRefName,
+	makeRepo,
+	makeRepoId,
+	type TestDb
+} from '../../common';
 
 let testDb: TestDb;
 let db: Database;
@@ -50,7 +58,7 @@ describe('RepoRepository', () => {
 		});
 
 		it('throws ValidationError for invalid repo input without writing', async () => {
-			const invalid = makeRepo({ headRef: '' });
+			const invalid = makeRepo({ headRef: '' as unknown as RefName });
 
 			await expect(repos.create(invalid)).rejects.toThrow(ValidationError);
 			await expect(db.get(DbStore.Repos, invalid.id)).resolves.toBeUndefined();
@@ -103,7 +111,11 @@ describe('RepoRepository', () => {
 		});
 
 		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
-			const corrupt = makeRepo({ headRef: '', createdAt: -1, updatedAt: 0 });
+			const corrupt = makeRepo({
+				headRef: '' as unknown as RefName,
+				createdAt: -1,
+				updatedAt: 0
+			});
 			await db.add(DbStore.Repos, corrupt);
 
 			const rejection = repos.get(corrupt.id);
@@ -184,7 +196,11 @@ describe('RepoRepository', () => {
 		});
 
 		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
-			const corrupt = makeRepo({ headRef: '', createdAt: -1, updatedAt: 0 });
+			const corrupt = makeRepo({
+				headRef: '' as unknown as RefName,
+				createdAt: -1,
+				updatedAt: 0
+			});
 			await db.add(DbStore.Repos, corrupt);
 
 			const rejection = repos.getMany([corrupt.id]);
@@ -205,7 +221,7 @@ describe('RepoRepository', () => {
 	describe('update', () => {
 		it('updates an existing repo and returns the updated record', async () => {
 			const initial = makeRepo();
-			const patch = { headRef: 'draft', updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
 			const expected = { ...initial, ...patch };
 			await db.add(DbStore.Repos, initial);
 
@@ -218,7 +234,7 @@ describe('RepoRepository', () => {
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
 			const initial = makeRepo();
-			const patch = { headRef: 'draft', updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
 			await db.add(DbStore.Repos, initial);
 
 			await expect(
@@ -232,7 +248,7 @@ describe('RepoRepository', () => {
 
 		it('throws ValidationError for invalid patch values', async () => {
 			const initial = makeRepo();
-			const invalid = { headRef: '' };
+			const invalid = { headRef: '' as unknown as RefName };
 			await db.add(DbStore.Repos, initial);
 
 			const rejection = repos.update(initial.id, invalid);
@@ -256,7 +272,7 @@ describe('RepoRepository', () => {
 
 		it('throws NotFoundError when updating a repo that does not exist', async () => {
 			const missingId = DEFAULT_REPO_ID;
-			const patch = { headRef: 'draft', updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
 
 			await expect(repos.update(missingId, patch)).rejects.toThrow(NotFoundError);
 			await expect(db.get(DbStore.Repos, missingId)).resolves.toBeUndefined();
@@ -264,7 +280,7 @@ describe('RepoRepository', () => {
 
 		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeRepo();
-			const patch = { headRef: 'draft', updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
 			await db.add(DbStore.Repos, existing);
 
 			await expect(

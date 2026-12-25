@@ -12,6 +12,7 @@ import {
 	BlobIdSchema,
 	CommitIdSchema,
 	ObjectIdSchema,
+	RefNameSchema,
 	RepoIdSchema,
 	type BlobId,
 	type Commit,
@@ -20,6 +21,7 @@ import {
 	type GitObject,
 	type ObjectId,
 	type Ref,
+	type RefName,
 	type Repo,
 	type RepoId
 } from '#lib/model';
@@ -30,7 +32,7 @@ type JsonObject = Extract<GitObject, { type: 'json' }>;
 /** Default repository ID used across test fixtures. */
 export const DEFAULT_REPO_ID = makeRepoId(0);
 /** Default ref name used across test fixtures. */
-export const DEFAULT_REF_NAME = 'main';
+export const DEFAULT_REF_NAME = v.parse(RefNameSchema, 'main');
 /** Default commit ID used across test fixtures. */
 export const DEFAULT_COMMIT_ID = makeCommitId(0);
 /** Default object ID used across test fixtures. */
@@ -47,6 +49,16 @@ export const DEFAULT_BLOB_ID = makeBlobId(0);
  */
 export function makeRepoId(index: number): RepoId {
 	return v.parse(RepoIdSchema, `01950000-0000-7000-8000-${String(index).padStart(12, '0')}`);
+}
+
+/**
+ * Builds a deterministic {@link RefName} from a numeric index.
+ *
+ * @param index - Non-negative integer encoded into the ref name.
+ * @returns A schema-validated {@link RefName}.
+ */
+export function makeRefName(index: number): RefName {
+	return v.parse(RefNameSchema, `ref-${index}`);
 }
 
 /**

@@ -8,6 +8,8 @@
 
 import * as v from 'valibot';
 
+import { MAX_METADATA_STRING_LENGTH } from './constant';
+
 // Version nibble `7` and RFC variant `[89ab]`.
 const UUID_V7_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // 64 lowercase hex characters (256-bit SHA-256 digest).
@@ -28,6 +30,13 @@ export const RepoIdSchema = v.pipe(
 	v.regex(UUID_V7_REGEX, 'RepoId must be a valid UUIDv7'),
 	v.brand('RepoId')
 );
+/** Non-empty branch or ref name (e.g. `"main"`, `"draft"`). */
+export const RefNameSchema = v.pipe(
+	v.string(),
+	v.minLength(1),
+	v.maxLength(MAX_METADATA_STRING_LENGTH),
+	v.brand('RefName')
+);
 /** SHA-256 hex digest of `{ parentId, treeId, message, createdAt }` for a global commit. */
 export const CommitIdSchema = v.pipe(Sha256Schema, v.brand('CommitId'));
 /** SHA-256 hex digest of `{ type: 'tree', entries }` or `{ type: 'json', data }` for a global object. */
@@ -37,6 +46,8 @@ export const BlobIdSchema = v.pipe(Sha256Schema, v.brand('BlobId'));
 
 /** Branded UUIDv7 identifier for a repo. */
 export type RepoId = v.InferOutput<typeof RepoIdSchema>;
+/** Branded non-empty branch or ref name (e.g. `"main"`, `"draft"`). */
+export type RefName = v.InferOutput<typeof RefNameSchema>;
 /** Branded SHA-256 hex digest identifier for a global commit. */
 export type CommitId = v.InferOutput<typeof CommitIdSchema>;
 /** Branded SHA-256 hex digest identifier for a global tree or JSON object. */
