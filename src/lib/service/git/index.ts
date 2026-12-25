@@ -11,9 +11,16 @@ import { BlobRepository, CommitRepository, ObjectRepository, RefRepository } fro
 import type { Database, Transaction } from '#lib/db';
 import type { Commit, RefName, RepoId } from '#lib/model';
 
-import { prepareCommit, CommitService, type CommitInput } from './commit';
+import {
+	CommitService,
+	prepareBlobs,
+	prepareCommit,
+	prepareObjects,
+	type CommitInput,
+	type Prepared
+} from './commit';
 
-export { prepareCommit, type CommitInput };
+export { prepareBlobs, prepareCommit, prepareObjects, type CommitInput, type Prepared };
 
 /**
  * Service coordinating versioned git storage operations across repositories, refs,

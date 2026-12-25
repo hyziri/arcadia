@@ -41,14 +41,14 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /** Nominal brand symbol preventing un-prepared records from satisfying {@link Prepared}. */
 declare const preparedBrand: unique symbol;
 
-/** Compile-time brand proving a record was hashed and frozen by {@link prepareCommit}. */
+/** Compile-time brand proving a record was hashed and frozen by {@link prepareObjects}, {@link prepareBlobs}, or {@link prepareCommit}. */
 export type Prepared<T> = T & { readonly [preparedBrand]: true };
+
+/** Runtime provenance set tracking frozen records produced by {@link prepareObjects}, {@link prepareBlobs}, or {@link prepareCommit}. */
+const preparedRecords = new WeakSet<object>();
 
 /** Shared UTF-8 encoder for hashing commit, object, and MIME metadata payloads. */
 const textEncoder = new TextEncoder();
-
-/** Runtime provenance set tracking frozen records produced by {@link prepareCommit}. */
-const preparedRecords = new WeakSet<object>();
 
 /** Shared lookup maps and visited sets for commit graph reachability validation. */
 interface GraphWalkState {
@@ -250,23 +250,110 @@ export class CommitService {
 }
 
 /**
- * Computes SHA-256 content-addressed IDs for a commit and its new or modified objects and blobs.
+ * Computes SHA-256 content-addressed IDs for a batch of tree or JSON objects.
+ *
+ * Call this outside of an IndexedDB transaction before assembling parent trees or passing
+ * the resulting {@link Prepared} objects to {@link prepareCommit}.
+ *
+ * @param objects - Tree or JSON object payloads without content-addressed `id`s.
+ * @returns An array of hashed, frozen {@link Prepared} {@link GitObject} records.
+ * @throws {ValidationError} If any object fails serialization or schema validation.
+ * @throws {CryptoError} If the Web Crypto API is unavailable or SHA-256 hashing fails.
+ */
+export async function prepareObjects(
+	objects: readonly DistributiveOmit<GitObject, 'id'>[]
+): Promise<Prepared<GitObject>[]> {
+	return Promise.all(
+		objects.map((object) => {
+			switch (object.type) {
+				case 'tree':
+					return prepareTreeObject(object);
+				case 'json':
+					return prepareJsonObject(object);
+				default: {
+					object satisfies never;
+					const rawType = (object as { type?: unknown }).type;
+					const typeLabel = typeof rawType === 'string' ? rawType : typeof rawType;
+					throw new ValidationError(`Unsupported object type: ${typeLabel}`);
+				}
+			}
+		})
+	);
+}
+
+/**
+ * Computes SHA-256 content-addressed IDs for a batch of binary blobs.
+ *
+ * Call this outside of an IndexedDB transaction before referencing the resulting blob IDs
+ * in tree objects or passing them to {@link prepareCommit}.
+ *
+ * @param blobs - Binary blob payloads without content-addressed `id`s.
+ * @returns An array of hashed, frozen {@link Prepared} {@link GitBlob} records.
+ * @throws {ValidationError} If any blob fails payload type or schema validation.
+ * @throws {CryptoError} If the Web Crypto API is unavailable or SHA-256 hashing fails.
+ */
+export async function prepareBlobs(
+	blobs: readonly Omit<GitBlob, 'id'>[]
+): Promise<Prepared<GitBlob>[]> {
+	return Promise.all(
+		blobs.map(async (blob) => {
+			if (!(blob.data instanceof Uint8Array)) {
+				throw new ValidationError('Invalid blob data: expected Uint8Array');
+			}
+
+			// Typed arrays with elements cannot be frozen; copy to isolate from caller mutations.
+			const data = new Uint8Array(blob.data);
+			const mimeBytes = textEncoder.encode(`${blob.mimeType}\0`);
+			const payload = new Uint8Array(mimeBytes.length + data.length);
+			payload.set(mimeBytes, 0);
+			payload.set(data, mimeBytes.length);
+
+			const digest = await sha256(payload);
+			const result = v.safeParse(GitBlobSchema, {
+				id: digest,
+				mimeType: blob.mimeType,
+				data
+			});
+			if (!result.success) {
+				throw new ValidationError('Invalid blob record', {
+					cause: summarizeIssues(result.issues)
+				});
+			}
+
+			return markPrepared(result.output);
+		})
+	);
+}
+
+/**
+ * Computes the SHA-256 content-addressed ID for a commit and bundles it with prepared
+ * objects and blobs into an immutable {@link CommitInput}.
  *
  * Call this outside of an IndexedDB transaction so async Web Crypto hashing does not
  * cause the transaction to auto-commit before passing the result to {@link GitService.createCommit}.
+ * Duplicate prepared objects or blobs (by `id`) are deduplicated automatically.
  *
  * @param commit - Commit payload without its content-addressed `id`.
- * @param objects - New or modified tree/JSON object payloads without content-addressed `id`s.
- * @param blobs - New or modified binary blob payloads without content-addressed `id`s.
- * @returns A {@link CommitInput} containing the hashed commit, objects, and blobs.
- * @throws {ValidationError} If any resulting record fails schema validation.
+ * @param objects - Prepared tree/JSON objects produced by {@link prepareObjects}.
+ * @param blobs - Prepared binary blobs produced by {@link prepareBlobs}.
+ * @returns A {@link CommitInput} containing the hashed commit and deduplicated objects and blobs.
+ * @throws {ValidationError} If `commit` fails validation or any supplied object/blob was not produced by {@link prepareObjects} / {@link prepareBlobs}.
  * @throws {CryptoError} If the Web Crypto API is unavailable or SHA-256 hashing fails.
  */
 export async function prepareCommit(
 	commit: Omit<Commit, 'id'>,
-	objects: DistributiveOmit<GitObject, 'id'>[] = [],
-	blobs: Omit<GitBlob, 'id'>[] = []
+	objects: readonly Prepared<GitObject>[] = [],
+	blobs: readonly Prepared<GitBlob>[] = []
 ): Promise<CommitInput> {
+	if (
+		objects.some((obj) => !preparedRecords.has(obj)) ||
+		blobs.some((blob) => !preparedRecords.has(blob))
+	) {
+		throw new ValidationError(
+			'Objects and blobs passed to `prepareCommit()` must be created with `prepareObjects()` / `prepareBlobs()`'
+		);
+	}
+
 	let serializedCommit: string;
 	try {
 		serializedCommit = canonicalJson({
@@ -293,34 +380,14 @@ export async function prepareCommit(
 		});
 	}
 
-	const [preparedObjects, preparedBlobs] = await Promise.all([
-		Promise.all(objects.map(prepareObject)),
-		Promise.all(blobs.map(prepareBlob))
-	]);
+	const uniqueObjects = [...new Map(objects.map((obj) => [obj.id, obj])).values()];
+	const uniqueBlobs = [...new Map(blobs.map((blob) => [blob.id, blob])).values()];
 
 	return Object.freeze({
 		commit: markPrepared(commitResult.output),
-		objects: Object.freeze(preparedObjects),
-		blobs: Object.freeze(preparedBlobs)
+		objects: Object.freeze(uniqueObjects),
+		blobs: Object.freeze(uniqueBlobs)
 	});
-}
-
-/** Computes the SHA-256 content-addressed ID for a tree or JSON object. */
-async function prepareObject(
-	object: DistributiveOmit<GitObject, 'id'>
-): Promise<Prepared<GitObject>> {
-	switch (object.type) {
-		case 'tree':
-			return prepareTreeObject(object);
-		case 'json':
-			return prepareJsonObject(object);
-		default: {
-			object satisfies never;
-			const rawType = (object as { type?: unknown }).type;
-			const typeLabel = typeof rawType === 'string' ? rawType : typeof rawType;
-			throw new ValidationError(`Unsupported object type: ${typeLabel}`);
-		}
-	}
 }
 
 /** Computes the SHA-256 content-addressed ID for a tree object and freezes its entries. */
@@ -383,30 +450,6 @@ async function prepareJsonObject(
 	deepFreeze(validatedJson.data);
 
 	return markPrepared(validatedJson);
-}
-
-/** Computes the SHA-256 content-addressed ID for a binary blob. */
-async function prepareBlob(blob: Omit<GitBlob, 'id'>): Promise<Prepared<GitBlob>> {
-	if (!(blob.data instanceof Uint8Array)) {
-		throw new ValidationError('Invalid blob data: expected Uint8Array');
-	}
-
-	// Typed arrays with elements cannot be frozen; copy to isolate from caller mutations.
-	const data = new Uint8Array(blob.data);
-	const mimeBytes = textEncoder.encode(`${blob.mimeType}\0`);
-	const payload = new Uint8Array(mimeBytes.length + data.length);
-	payload.set(mimeBytes, 0);
-	payload.set(data, mimeBytes.length);
-
-	const digest = await sha256(payload);
-	const result = v.safeParse(GitBlobSchema, { id: digest, mimeType: blob.mimeType, data });
-	if (!result.success) {
-		throw new ValidationError('Invalid blob record', {
-			cause: summarizeIssues(result.issues)
-		});
-	}
-
-	return markPrepared(result.output);
 }
 
 /** Computes a lowercase hex SHA-256 digest from a UTF-8 string or binary buffer. */

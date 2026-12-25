@@ -12,7 +12,13 @@ import {
 	ValidationError
 } from '#lib/error';
 import type { CommitId, GitObject, TreeEntry } from '#lib/model';
-import { GitService, prepareCommit, type CommitInput } from '#lib/service';
+import {
+	GitService,
+	prepareBlobs,
+	prepareCommit,
+	prepareObjects,
+	type CommitInput
+} from '#lib/service';
 
 import {
 	createTestDb,
@@ -64,11 +70,10 @@ describe('GitService (commit)', () => {
 		// createCommit()
 		it('creates an initial commit with parentId null and advances ref commitId', async () => {
 			await seedRepoAndRef(null);
-			const treeInput = makeTreeObjectInput();
-			const preppedTree = (await prepareCommit(makeCommitInput(), [treeInput])).objects[0];
+			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
-				[treeInput]
+				[preppedTree]
 			);
 
 			const created = await git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
@@ -86,11 +91,10 @@ describe('GitService (commit)', () => {
 			await db.add(DbStore.Commits, parentCommit);
 			await seedRepoAndRef(parentCommit.id);
 
-			const treeInput = makeTreeObjectInput();
-			const preppedTree = (await prepareCommit(makeCommitInput(), [treeInput])).objects[0];
+			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: parentCommit.id, treeId: preppedTree.id }),
-				[treeInput]
+				[preppedTree]
 			);
 
 			const created = await git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
@@ -103,33 +107,28 @@ describe('GitService (commit)', () => {
 
 		it('persists new nested trees, json objects, and blobs atomically and advances ref commitId', async () => {
 			await seedRepoAndRef(null);
-			const jsonInput = makeJsonObjectInput({ data: { name: 'Aria' } });
-			const blobInput = makeBlobInput({ data: new Uint8Array([1, 2, 3]) });
-			const leafPrep = await prepareCommit(makeCommitInput(), [jsonInput], [blobInput]);
-			const leafJson = leafPrep.objects[0];
-			const leafBlob = leafPrep.blobs[0];
-
-			const subTreeInput = makeTreeObjectInput({
-				entries: {
-					'avatar.bin': { kind: 'blob', id: leafBlob.id }
-				}
-			});
-			const subTreePrep = await prepareCommit(makeCommitInput(), [subTreeInput]);
-			const subTree = subTreePrep.objects[0];
-
-			const rootTreeInput = makeTreeObjectInput({
-				entries: {
-					'character.json': { kind: 'object', id: leafJson.id },
-					assets: { kind: 'object', id: subTree.id }
-				}
-			});
-			const rootTreePrep = await prepareCommit(makeCommitInput(), [rootTreeInput]);
-			const rootTree = rootTreePrep.objects[0];
+			const [[leafJson], [leafBlob]] = await Promise.all([
+				prepareObjects([makeJsonObjectInput({ data: { name: 'Aria' } })]),
+				prepareBlobs([makeBlobInput({ data: new Uint8Array([1, 2, 3]) })])
+			]);
+			const [subTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: { 'avatar.bin': { kind: 'blob', id: leafBlob.id } }
+				})
+			]);
+			const [rootTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: {
+						'character.json': { kind: 'object', id: leafJson.id },
+						assets: { kind: 'object', id: subTree.id }
+					}
+				})
+			]);
 
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: rootTree.id }),
-				[rootTreeInput, subTreeInput, jsonInput],
-				[blobInput]
+				[rootTree, subTree, leafJson],
+				[leafBlob]
 			);
 
 			const created = await git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
@@ -143,30 +142,28 @@ describe('GitService (commit)', () => {
 
 		it('supports shared DAG nodes when multiple tree entries reference the same objectId or blobId', async () => {
 			await seedRepoAndRef(null);
-			const jsonInput = makeJsonObjectInput({ data: { shared: true } });
-			const blobInput = makeBlobInput({ data: new Uint8Array([9, 8]) });
-			const leafPrep = await prepareCommit(makeCommitInput(), [jsonInput], [blobInput]);
-			const jsonId = leafPrep.objects[0].id;
-			const blobId = leafPrep.blobs[0].id;
-
-			const rootTreeInput = makeTreeObjectInput({
-				entries: {
-					'a.json': { kind: 'object', id: jsonId },
-					'b.json': { kind: 'object', id: jsonId },
-					'a.bin': { kind: 'blob', id: blobId },
-					'b.bin': { kind: 'blob', id: blobId }
-				}
-			});
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [[sharedJson], [sharedBlob]] = await Promise.all([
+				prepareObjects([makeJsonObjectInput({ data: { shared: true } })]),
+				prepareBlobs([makeBlobInput({ data: new Uint8Array([9, 8]) })])
+			]);
+			const [rootTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: {
+						'a.json': { kind: 'object', id: sharedJson.id },
+						'b.json': { kind: 'object', id: sharedJson.id },
+						'a.bin': { kind: 'blob', id: sharedBlob.id },
+						'b.bin': { kind: 'blob', id: sharedBlob.id }
+					}
+				})
+			]);
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput, jsonInput],
-				[blobInput]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree, sharedJson],
+				[sharedBlob]
 			);
 
 			const created = await git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
-			expect(created.treeId).toBe(rootTreeId);
+			expect(created.treeId).toBe(rootTree.id);
 		});
 
 		it('resolves mixed graphs with both input and already-persisted objects and blobs', async () => {
@@ -176,28 +173,28 @@ describe('GitService (commit)', () => {
 			await db.add(DbStore.Objects, persistedJson);
 			await db.add(DbStore.Blobs, persistedBlob);
 
-			const newJsonInput = makeJsonObjectInput({ data: { fresh: true } });
-			const newBlobInput = makeBlobInput({ data: new Uint8Array([4, 5, 6]) });
-			const newPrep = await prepareCommit(makeCommitInput(), [newJsonInput], [newBlobInput]);
-
-			const rootTreeInput = makeTreeObjectInput({
-				entries: {
-					'old.json': { kind: 'object', id: persistedJson.id },
-					'old.bin': { kind: 'blob', id: persistedBlob.id },
-					'new.json': { kind: 'object', id: newPrep.objects[0].id },
-					'new.bin': { kind: 'blob', id: newPrep.blobs[0].id }
-				}
-			});
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [[newJson], [newBlob]] = await Promise.all([
+				prepareObjects([makeJsonObjectInput({ data: { fresh: true } })]),
+				prepareBlobs([makeBlobInput({ data: new Uint8Array([4, 5, 6]) })])
+			]);
+			const [rootTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: {
+						'old.json': { kind: 'object', id: persistedJson.id },
+						'old.bin': { kind: 'blob', id: persistedBlob.id },
+						'new.json': { kind: 'object', id: newJson.id },
+						'new.bin': { kind: 'blob', id: newBlob.id }
+					}
+				})
+			]);
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput, newJsonInput],
-				[newBlobInput]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree, newJson],
+				[newBlob]
 			);
 
 			const created = await git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
-			expect(created.treeId).toBe(rootTreeId);
+			expect(created.treeId).toBe(rootTree.id);
 		});
 
 		it('stops traversal at already-persisted DB trees without re-walking their descendants', async () => {
@@ -209,21 +206,21 @@ describe('GitService (commit)', () => {
 			});
 			await db.add(DbStore.Objects, persistedSubTree);
 
-			const rootTreeInput = makeTreeObjectInput({
-				entries: { sub: { kind: 'object', id: persistedSubTree.id } }
-			});
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [rootTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: { sub: { kind: 'object', id: persistedSubTree.id } }
+				})
+			]);
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree]
 			);
 
 			const existsManySpy = vi.spyOn(ObjectRepository.prototype, 'existsMany');
 			try {
 				await expect(
 					git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-				).resolves.toMatchObject({ treeId: rootTreeId });
+				).resolves.toMatchObject({ treeId: rootTree.id });
 
 				expect(existsManySpy).toHaveBeenCalledTimes(1);
 				expect(existsManySpy).toHaveBeenCalledWith(
@@ -256,41 +253,47 @@ describe('GitService (commit)', () => {
 			const count = MAX_BATCH_SIZE + 5;
 			await seedRepoAndRef(null);
 
-			const jsonInputs = Array.from({ length: count }, (_, i) =>
-				makeJsonObjectInput({ data: { index: i } })
-			);
-			const blobInputs = Array.from({ length: count }, (_, i) =>
-				makeBlobInput({ data: new Uint8Array([i & 0xff, (i >> 8) & 0xff]) })
-			);
-			const leafPrep = await prepareCommit(makeCommitInput(), jsonInputs, blobInputs);
+			const [preppedJsons, preppedBlobs] = await Promise.all([
+				prepareObjects(
+					Array.from({ length: count }, (_, i) =>
+						makeJsonObjectInput({ data: { index: i } })
+					)
+				),
+				prepareBlobs(
+					Array.from({ length: count }, (_, i) =>
+						makeBlobInput({ data: new Uint8Array([i & 0xff, (i >> 8) & 0xff]) })
+					)
+				)
+			]);
 
 			// Partition across 3 subtrees (70 entries each) to respect MAX_TREE_ENTRIES while exceeding MAX_BATCH_SIZE at one BFS level.
-			const subTrees = [0, 1, 2].map((group) => {
-				const entries: Record<string, TreeEntry> = {};
-				const start = group * 35;
-				const end = Math.min(start + 35, count);
-				for (let i = start; i < end; i++) {
-					entries[`obj-${i}.json`] = { kind: 'object', id: leafPrep.objects[i].id };
-					entries[`blob-${i}.bin`] = { kind: 'blob', id: leafPrep.blobs[i].id };
-				}
-				return makeTreeObjectInput({ entries });
-			});
-			const subTreePrep = await prepareCommit(makeCommitInput(), subTrees);
+			const subTrees = await prepareObjects(
+				[0, 1, 2].map((group) => {
+					const entries: Record<string, TreeEntry> = {};
+					const start = group * 35;
+					const end = Math.min(start + 35, count);
+					for (let i = start; i < end; i++) {
+						entries[`obj-${i}.json`] = { kind: 'object', id: preppedJsons[i].id };
+						entries[`blob-${i}.bin`] = { kind: 'blob', id: preppedBlobs[i].id };
+					}
+					return makeTreeObjectInput({ entries });
+				})
+			);
 
-			const rootTreeInput = makeTreeObjectInput({
-				entries: {
-					'sub-0': { kind: 'object', id: subTreePrep.objects[0].id },
-					'sub-1': { kind: 'object', id: subTreePrep.objects[1].id },
-					'sub-2': { kind: 'object', id: subTreePrep.objects[2].id }
-				}
-			});
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [rootTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: {
+						'sub-0': { kind: 'object', id: subTrees[0].id },
+						'sub-1': { kind: 'object', id: subTrees[1].id },
+						'sub-2': { kind: 'object', id: subTrees[2].id }
+					}
+				})
+			]);
 
 			const firstInput = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput, ...subTrees, ...jsonInputs, jsonInputs[0]],
-				[...blobInputs, blobInputs[0]]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree, ...subTrees, ...preppedJsons, preppedJsons[0]],
+				[...preppedBlobs, preppedBlobs[0]]
 			);
 			const firstCommit = await git.createCommit(
 				DEFAULT_REPO_ID,
@@ -299,47 +302,47 @@ describe('GitService (commit)', () => {
 			);
 
 			// Second commit introduces new subtrees referencing all >100 persisted objects and blobs via chunked existsMany().
-			const wrapperSubTrees = subTrees.map((subTree, group) =>
+			const wrapperSubTrees = await prepareObjects(
+				subTrees.map((subTree, group) =>
+					makeTreeObjectInput({
+						entries: {
+							...(subTree.type === 'tree' ? subTree.entries : {}),
+							[`extra-${group}.json`]: { kind: 'object', id: preppedJsons[0].id }
+						}
+					})
+				)
+			);
+			const [wrapperRoot] = await prepareObjects([
 				makeTreeObjectInput({
 					entries: {
-						...subTree.entries,
-						[`extra-${group}.json`]: { kind: 'object', id: leafPrep.objects[0].id }
+						'wrap-0': { kind: 'object', id: wrapperSubTrees[0].id },
+						'wrap-1': { kind: 'object', id: wrapperSubTrees[1].id },
+						'wrap-2': { kind: 'object', id: wrapperSubTrees[2].id }
 					}
 				})
-			);
-			const wrapperSubPrep = await prepareCommit(makeCommitInput(), wrapperSubTrees);
-			const wrapperRootInput = makeTreeObjectInput({
-				entries: {
-					'wrap-0': { kind: 'object', id: wrapperSubPrep.objects[0].id },
-					'wrap-1': { kind: 'object', id: wrapperSubPrep.objects[1].id },
-					'wrap-2': { kind: 'object', id: wrapperSubPrep.objects[2].id }
-				}
-			});
-			const wrapperRootId = (await prepareCommit(makeCommitInput(), [wrapperRootInput]))
-				.objects[0].id;
+			]);
 			const wrapperInput = await prepareCommit(
 				makeCommitInput({
 					parentId: firstCommit.id,
-					treeId: wrapperRootId,
+					treeId: wrapperRoot.id,
 					message: 'Check > MAX_BATCH_SIZE existsMany lookups'
 				}),
-				[wrapperRootInput, ...wrapperSubTrees]
+				[wrapperRoot, ...wrapperSubTrees]
 			);
 
 			await expect(
 				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, wrapperInput)
-			).resolves.toMatchObject({ parentId: firstCommit.id, treeId: wrapperRootId });
+			).resolves.toMatchObject({ parentId: firstCommit.id, treeId: wrapperRoot.id });
 		});
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
 			await seedRepoAndRef(null);
 
-			const treeInput = makeTreeObjectInput();
-			const preppedTree = (await prepareCommit(makeCommitInput(), [treeInput])).objects[0];
+			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
-				[treeInput]
+				[preppedTree]
 			);
 
 			const stores = [DbStore.Refs, DbStore.Commits, DbStore.Objects, DbStore.Blobs];
@@ -410,7 +413,7 @@ describe('GitService (commit)', () => {
 				}
 			}
 		])(
-			'throws ValidationError when $label was not produced by prepareCommit',
+			'throws ValidationError when $label was not produced by prepare helpers',
 			async ({ build }) => {
 				await seedRepoAndRef(null);
 				const forgedInput = await build();
@@ -421,7 +424,7 @@ describe('GitService (commit)', () => {
 			}
 		);
 
-		it('propagates TransactionError when a supplied transaction is readonly', async () => {
+		it('propagates TransactionError when a supplied transaction lacks readwrite mode or required stores', async () => {
 			await seedRepoAndRef(null);
 			const tree = makeTreeObject({ id: makeObjectId(1) });
 			await db.add(DbStore.Objects, tree);
@@ -436,6 +439,15 @@ describe('GitService (commit)', () => {
 				)
 			);
 			await expect(readonlyRejection).rejects.toThrow(TransactionError);
+
+			const missingStoreRejection = withTransaction(
+				db,
+				DbStore.Refs,
+				'readwrite',
+				null,
+				(tx) => git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input, tx)
+			);
+			await expect(missingStoreRejection).rejects.toThrow(TransactionError);
 		});
 
 		it('propagates CorruptRecordError when the stored target ref is corrupt', async () => {
@@ -478,9 +490,7 @@ describe('GitService (commit)', () => {
 
 		it('propagates DatabaseError on idempotent collision with differing data', async () => {
 			await seedRepoAndRef(null);
-			const treeInput = makeTreeObjectInput();
-			const preppedTree = (await prepareCommit(makeCommitInput(), [treeInput])).objects[0];
-			// Store a conflicting object under the same content-addressed ID.
+			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const conflictingObject: GitObject = makeJsonObject({
 				id: preppedTree.id,
 				data: { tampered: true }
@@ -489,7 +499,7 @@ describe('GitService (commit)', () => {
 
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
-				[treeInput]
+				[preppedTree]
 			);
 
 			await expect(
@@ -498,14 +508,12 @@ describe('GitService (commit)', () => {
 			await expect(db.get(DbStore.Commits, input.commit.id)).resolves.toBeUndefined();
 		});
 
-		// validateCommitGraph()
 		it('throws ValidationError when commit.treeId in input.objects resolves to a non-tree object', async () => {
 			await seedRepoAndRef(null);
-			const jsonInput = makeJsonObjectInput();
-			const preppedJson = (await prepareCommit(makeCommitInput(), [jsonInput])).objects[0];
+			const [preppedJson] = await prepareObjects([makeJsonObjectInput()]);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: preppedJson.id }),
-				[jsonInput]
+				[preppedJson]
 			);
 
 			await expect(
@@ -537,13 +545,15 @@ describe('GitService (commit)', () => {
 
 		it('throws NotFoundError when a referenced child object does not exist in input or database', async () => {
 			await seedRepoAndRef(null);
-			const treeInput = makeTreeObjectInput({
-				entries: { 'missing.json': { kind: 'object', id: makeObjectId(404) } }
-			});
-			const treeId = (await prepareCommit(makeCommitInput(), [treeInput])).objects[0].id;
-			const input = await prepareCommit(makeCommitInput({ parentId: null, treeId }), [
-				treeInput
+			const [preppedTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: { 'missing.json': { kind: 'object', id: makeObjectId(404) } }
+				})
 			]);
+			const input = await prepareCommit(
+				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
+				[preppedTree]
+			);
 
 			await expect(
 				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
@@ -555,23 +565,22 @@ describe('GitService (commit)', () => {
 			const missingBlobId = makeBlobId(404);
 			const missingChildObjectId = makeObjectId(404);
 
-			const level2TreeInput = makeTreeObjectInput({
-				entries: { 'missing.json': { kind: 'object', id: missingChildObjectId } }
-			});
-			const level2TreeId = (await prepareCommit(makeCommitInput(), [level2TreeInput]))
-				.objects[0].id;
-
-			const rootTreeInput = makeTreeObjectInput({
-				entries: {
-					'missing.bin': { kind: 'blob', id: missingBlobId },
-					nested: { kind: 'object', id: level2TreeId }
-				}
-			});
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [level2Tree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: { 'missing.json': { kind: 'object', id: missingChildObjectId } }
+				})
+			]);
+			const [rootTree] = await prepareObjects([
+				makeTreeObjectInput({
+					entries: {
+						'missing.bin': { kind: 'blob', id: missingBlobId },
+						nested: { kind: 'object', id: level2Tree.id }
+					}
+				})
+			]);
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput, level2TreeInput]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree, level2Tree]
 			);
 
 			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
@@ -581,13 +590,13 @@ describe('GitService (commit)', () => {
 
 		it('throws ValidationError when input.objects contains an object unreachable from commit.treeId', async () => {
 			await seedRepoAndRef(null);
-			const rootTreeInput = makeTreeObjectInput();
-			const orphanJsonInput = makeJsonObjectInput({ data: { orphan: true } });
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [rootTree, orphanJson] = await prepareObjects([
+				makeTreeObjectInput(),
+				makeJsonObjectInput({ data: { orphan: true } })
+			]);
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput, orphanJsonInput]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree, orphanJson]
 			);
 
 			await expect(
@@ -597,14 +606,14 @@ describe('GitService (commit)', () => {
 
 		it('throws ValidationError when input.blobs contains a blob unreachable from commit.treeId', async () => {
 			await seedRepoAndRef(null);
-			const rootTreeInput = makeTreeObjectInput();
-			const orphanBlobInput = makeBlobInput({ data: new Uint8Array([7, 7]) });
-			const rootTreeId = (await prepareCommit(makeCommitInput(), [rootTreeInput])).objects[0]
-				.id;
+			const [[rootTree], [orphanBlob]] = await Promise.all([
+				prepareObjects([makeTreeObjectInput()]),
+				prepareBlobs([makeBlobInput({ data: new Uint8Array([7, 7]) })])
+			]);
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: rootTreeId }),
-				[rootTreeInput],
-				[orphanBlobInput]
+				makeCommitInput({ parentId: null, treeId: rootTree.id }),
+				[rootTree],
+				[orphanBlob]
 			);
 
 			await expect(

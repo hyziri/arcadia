@@ -2,44 +2,34 @@ import { describe, expect, it, vi } from 'vitest';
 
 import * as v from 'valibot';
 
-import { prepareCommit } from '#lib/service';
+import { prepareBlobs, prepareCommit, prepareObjects, type Prepared } from '#lib/service';
 import { CryptoError, ValidationError } from '#lib/error';
 import {
 	BlobIdSchema,
 	CommitIdSchema,
 	MAX_OBJECT_SIZE_BYTES,
 	ObjectIdSchema,
+	type GitBlob,
 	type GitJsonObject,
+	type GitObject,
 	type GitTreeObject
 } from '#lib/model';
 
 import {
+	makeBlob,
 	makeBlobId,
 	makeBlobInput,
 	makeCommitInput,
 	makeJsonObjectInput,
 	makeObjectId,
+	makeTreeObject,
 	makeTreeObjectInput
 } from '../../common';
 
-describe('prepareCommit', () => {
-	// prepareCommit()
-	it('hashes a root commit with empty objects and blobs into a CommitInput', async () => {
-		const commit = makeCommitInput({ parentId: null });
-
-		const input = await prepareCommit(commit);
-
-		expect(v.safeParse(CommitIdSchema, input.commit.id).success).toBe(true);
-		expect(input.commit).toEqual({ ...commit, id: input.commit.id });
-		expect(input.objects).toEqual([]);
-		expect(input.blobs).toEqual([]);
-	});
-
-	it('hashes commit, objects, and blobs concurrently into a CommitInput', async () => {
-		const commit = makeCommitInput({ parentId: null });
+describe('prepareObjects', () => {
+	it('hashes tree and json objects concurrently into Prepared GitObjects', async () => {
 		const tree = makeTreeObjectInput();
 		const json = makeJsonObjectInput();
-		const blob = makeBlobInput();
 
 		let inFlight = 0;
 		let maxInFlight = 0;
@@ -57,65 +47,27 @@ describe('prepareCommit', () => {
 			});
 
 		try {
-			const input = await prepareCommit(commit, [tree, json], [blob]);
+			const prepared = await prepareObjects([tree, json]);
 
-			expect(maxInFlight).toBe(3);
-			expect(v.safeParse(CommitIdSchema, input.commit.id).success).toBe(true);
-			expect(input.objects).toHaveLength(2);
-			expect(v.safeParse(ObjectIdSchema, input.objects[0]?.id).success).toBe(true);
-			expect(v.safeParse(ObjectIdSchema, input.objects[1]?.id).success).toBe(true);
-			expect(input.blobs).toHaveLength(1);
-			expect(v.safeParse(BlobIdSchema, input.blobs[0]?.id).success).toBe(true);
+			expect(maxInFlight).toBe(2);
+			expect(prepared).toHaveLength(2);
+			expect(v.safeParse(ObjectIdSchema, prepared[0]?.id).success).toBe(true);
+			expect(v.safeParse(ObjectIdSchema, prepared[1]?.id).success).toBe(true);
+			expect(Object.isFrozen(prepared[0])).toBe(true);
+			expect(Object.isFrozen(prepared[1])).toBe(true);
 		} finally {
 			digestSpy.mockRestore();
 		}
 	});
 
-	it('produces identical IDs for identical commit, object, and blob inputs', async () => {
-		const commit = makeCommitInput({ parentId: null });
-		const tree = makeTreeObjectInput({
-			entries: { 'meta.json': { kind: 'object', id: makeObjectId(1) } }
-		});
-		const json = makeJsonObjectInput({ data: { name: 'Alice', level: 1 } });
-		const blob = makeBlobInput({ data: new Uint8Array([10, 20, 30]) });
-
-		const first = await prepareCommit(commit, [tree, json], [blob]);
-		const second = await prepareCommit(commit, [tree, json], [blob]);
-
-		expect(first.commit.id).toBe(second.commit.id);
-		expect(first.objects[0]?.id).toBe(second.objects[0]?.id);
-		expect(first.objects[1]?.id).toBe(second.objects[1]?.id);
-		expect(first.blobs[0]?.id).toBe(second.blobs[0]?.id);
-	});
-
-	it('freezes the returned CommitInput, arrays, and top-level records', async () => {
-		const commit = makeCommitInput({ parentId: null });
-		const tree = makeTreeObjectInput();
-		const json = makeJsonObjectInput();
-		const blob = makeBlobInput();
-
-		const input = await prepareCommit(commit, [tree, json], [blob]);
-
-		expect(Object.isFrozen(input)).toBe(true);
-		expect(Object.isFrozen(input.objects)).toBe(true);
-		expect(Object.isFrozen(input.blobs)).toBe(true);
-		expect(Object.isFrozen(input.commit)).toBe(true);
-		expect(Object.isFrozen(input.objects[0])).toBe(true);
-		expect(Object.isFrozen(input.objects[1])).toBe(true);
-		expect(Object.isFrozen(input.blobs[0])).toBe(true);
-	});
-
-	// prepareTreeObject()
 	it('hashes a tree object with entries into a Prepared GitTreeObject', async () => {
-		const commit = makeCommitInput();
 		const entries = {
 			'avatar.png': { kind: 'blob' as const, id: makeBlobId(1) },
 			'character.json': { kind: 'object' as const, id: makeObjectId(2) }
 		};
 		const tree = makeTreeObjectInput({ entries });
 
-		const input = await prepareCommit(commit, [tree]);
-		const prepared = input.objects[0];
+		const [prepared] = await prepareObjects([tree]);
 
 		expect(prepared?.type).toBe('tree');
 		expect(v.safeParse(ObjectIdSchema, prepared?.id).success).toBe(true);
@@ -125,28 +77,25 @@ describe('prepareCommit', () => {
 	});
 
 	it('produces identical tree object IDs regardless of entry key insertion order', async () => {
-		const commit = makeCommitInput();
 		const firstEntry = { kind: 'object' as const, id: makeObjectId(1) };
 		const secondEntry = { kind: 'blob' as const, id: makeBlobId(2) };
 		const treeA = makeTreeObjectInput({ entries: { a: firstEntry, b: secondEntry } });
 		const treeB = makeTreeObjectInput({ entries: { b: secondEntry, a: firstEntry } });
 
-		const [resultA, resultB] = await Promise.all([
-			prepareCommit(commit, [treeA]),
-			prepareCommit(commit, [treeB])
+		const [[resultA], [resultB]] = await Promise.all([
+			prepareObjects([treeA]),
+			prepareObjects([treeB])
 		]);
 
-		expect(resultA.objects[0]?.id).toBe(resultB.objects[0]?.id);
+		expect(resultA?.id).toBe(resultB?.id);
 	});
 
 	it('freezes tree entries and nested entry records', async () => {
-		const commit = makeCommitInput();
 		const tree = makeTreeObjectInput({
 			entries: { 'data.json': { kind: 'object' as const, id: makeObjectId(1) } }
 		});
 
-		const input = await prepareCommit(commit, [tree]);
-		const prepared = input.objects[0];
+		const [prepared] = await prepareObjects([tree]);
 
 		expect(prepared?.type).toBe('tree');
 		if (prepared?.type === 'tree') {
@@ -155,14 +104,11 @@ describe('prepareCommit', () => {
 		}
 	});
 
-	// prepareJsonObject()
 	it('hashes a json object into a Prepared GitJsonObject', async () => {
-		const commit = makeCommitInput();
 		const data = { name: 'Aria', tags: ['mage', 'wanderer'] };
 		const json = makeJsonObjectInput({ data });
 
-		const input = await prepareCommit(commit, [json]);
-		const prepared = input.objects[0];
+		const [prepared] = await prepareObjects([json]);
 
 		expect(prepared?.type).toBe('json');
 		expect(v.safeParse(ObjectIdSchema, prepared?.id).success).toBe(true);
@@ -172,20 +118,18 @@ describe('prepareCommit', () => {
 	});
 
 	it('produces identical json object IDs regardless of object key insertion order', async () => {
-		const commit = makeCommitInput();
 		const jsonA = makeJsonObjectInput({ data: { a: 1, nested: { x: true, y: false } } });
 		const jsonB = makeJsonObjectInput({ data: { nested: { y: false, x: true }, a: 1 } });
 
-		const [resultA, resultB] = await Promise.all([
-			prepareCommit(commit, [jsonA]),
-			prepareCommit(commit, [jsonB])
+		const [[resultA], [resultB]] = await Promise.all([
+			prepareObjects([jsonA]),
+			prepareObjects([jsonB])
 		]);
 
-		expect(resultA.objects[0]?.id).toBe(resultB.objects[0]?.id);
+		expect(resultA?.id).toBe(resultB?.id);
 	});
 
 	it('normalizes undefined object properties and sparse/undefined array items in json objects', async () => {
-		const commit = makeCommitInput();
 		const sparse = new Array<unknown>(3);
 		sparse[0] = 'first';
 		sparse[2] = 'last';
@@ -196,28 +140,26 @@ describe('prepareCommit', () => {
 			data: { keep: 1, list: ['first', null, 'last'], withUndefined: [1, null, 2] }
 		});
 
-		const [resultA, resultB] = await Promise.all([
-			prepareCommit(commit, [unnormalized]),
-			prepareCommit(commit, [normalized])
+		const [[resultA], [resultB]] = await Promise.all([
+			prepareObjects([unnormalized]),
+			prepareObjects([normalized])
 		]);
 
-		expect(resultA.objects[0]?.id).toBe(resultB.objects[0]?.id);
-		if (resultA.objects[0]?.type === 'json') {
-			expect(resultA.objects[0].data).toEqual(normalized.data);
+		expect(resultA?.id).toBe(resultB?.id);
+		if (resultA?.type === 'json') {
+			expect(resultA.data).toEqual(normalized.data);
 		}
 	});
 
 	it('clones and deep-freezes json object data against post-prepare mutation', async () => {
-		const commit = makeCommitInput();
 		const nested = { hp: 100 };
 		const data = { stats: nested, items: ['sword'] };
 		const json = makeJsonObjectInput({ data });
 
-		const input = await prepareCommit(commit, [json]);
+		const [prepared] = await prepareObjects([json]);
 		nested.hp = 0;
 		data.items.push('shield');
 
-		const prepared = input.objects[0];
 		expect(prepared?.type).toBe('json');
 		if (prepared?.type === 'json') {
 			expect(prepared.data).toEqual({ stats: { hp: 100 }, items: ['sword'] });
@@ -231,48 +173,229 @@ describe('prepareCommit', () => {
 		}
 	});
 
-	// prepareBlob()
+	it('propagates ValidationError when an object has an unsupported type', async () => {
+		const invalidObject = { type: 'unknown', data: {} } as unknown as
+			Omit<GitTreeObject, 'id'> | Omit<GitJsonObject, 'id'>;
+
+		const rejection = prepareObjects([invalidObject]);
+
+		await expect(rejection).rejects.toThrow(ValidationError);
+		await expect(rejection).rejects.toThrow('Unsupported object type: unknown');
+	});
+
+	it('propagates ValidationError when a tree object fails canonical JSON serialization', async () => {
+		const invalidTree = makeTreeObjectInput({
+			entries: {
+				bad: new Map() as unknown as { kind: 'object'; id: ReturnType<typeof makeObjectId> }
+			}
+		});
+
+		const error = await prepareObjects([invalidTree]).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('Tree object is not JSON-serializable');
+		expect((error as Error).cause).toBeInstanceOf(TypeError);
+	});
+
+	it('propagates ValidationError when a tree object fails GitTreeObjectSchema validation', async () => {
+		const invalidTree = makeTreeObjectInput({
+			entries: { '': { kind: 'object', id: makeObjectId(1) } }
+		});
+
+		const error = await prepareObjects([invalidTree]).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('Invalid tree object record');
+		expect(Array.isArray((error as Error).cause)).toBe(true);
+	});
+
+	it('propagates ValidationError when a json object fails canonical JSON serialization', async () => {
+		const invalidJson = makeJsonObjectInput({ data: { count: Number.POSITIVE_INFINITY } });
+
+		const error = await prepareObjects([invalidJson]).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('JSON object is not JSON-serializable');
+		expect((error as Error).cause).toBeInstanceOf(TypeError);
+	});
+
+	it('propagates ValidationError when a json object fails GitJsonObjectSchema validation', async () => {
+		const oversized = makeJsonObjectInput({ data: 'a'.repeat(MAX_OBJECT_SIZE_BYTES + 1) });
+
+		const error = await prepareObjects([oversized]).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('Invalid JSON object record');
+		expect(Array.isArray((error as Error).cause)).toBe(true);
+	});
+});
+
+describe('prepareBlobs', () => {
+	it('hashes blobs concurrently into Prepared GitBlobs', async () => {
+		const blobA = makeBlobInput({ data: new Uint8Array([1, 2]) });
+		const blobB = makeBlobInput({ data: new Uint8Array([3, 4]) });
+
+		let inFlight = 0;
+		let maxInFlight = 0;
+		const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
+		const digestSpy = vi
+			.spyOn(crypto.subtle, 'digest')
+			.mockImplementation(async (algorithm, data) => {
+				inFlight += 1;
+				maxInFlight = Math.max(maxInFlight, inFlight);
+				try {
+					return await originalDigest(algorithm, data);
+				} finally {
+					inFlight -= 1;
+				}
+			});
+
+		try {
+			const prepared = await prepareBlobs([blobA, blobB]);
+
+			expect(maxInFlight).toBe(2);
+			expect(prepared).toHaveLength(2);
+			expect(v.safeParse(BlobIdSchema, prepared[0]?.id).success).toBe(true);
+			expect(v.safeParse(BlobIdSchema, prepared[1]?.id).success).toBe(true);
+			expect(Object.isFrozen(prepared[0])).toBe(true);
+			expect(Object.isFrozen(prepared[1])).toBe(true);
+		} finally {
+			digestSpy.mockRestore();
+		}
+	});
+
 	it('hashes a binary blob into a Prepared GitBlob', async () => {
-		const commit = makeCommitInput();
 		const blob = makeBlobInput({
 			mimeType: 'image/png',
 			data: new Uint8Array([137, 80, 78, 71])
 		});
 
-		const input = await prepareCommit(commit, [], [blob]);
-		const prepared = input.blobs[0];
+		const [prepared] = await prepareBlobs([blob]);
 
 		expect(v.safeParse(BlobIdSchema, prepared?.id).success).toBe(true);
 		expect(prepared?.mimeType).toBe('image/png');
 		expect(prepared?.data).toEqual(new Uint8Array([137, 80, 78, 71]));
+		expect(Object.isFrozen(prepared)).toBe(true);
 	});
 
 	it('produces distinct blob IDs across the mimeType and data boundary', async () => {
-		const commit = makeCommitInput();
 		const encoder = new TextEncoder();
 		const blobA = makeBlobInput({ mimeType: 'text/plain', data: encoder.encode('abc') });
 		const blobB = makeBlobInput({ mimeType: 'text/plaina', data: encoder.encode('bc') });
 
-		const [resultA, resultB] = await Promise.all([
-			prepareCommit(commit, [], [blobA]),
-			prepareCommit(commit, [], [blobB])
+		const [[resultA], [resultB]] = await Promise.all([
+			prepareBlobs([blobA]),
+			prepareBlobs([blobB])
 		]);
 
-		expect(resultA.blobs[0]?.id).not.toBe(resultB.blobs[0]?.id);
+		expect(resultA?.id).not.toBe(resultB?.id);
 	});
 
 	it('copies blob data buffers to isolate them from post-prepare caller mutation', async () => {
-		const commit = makeCommitInput();
 		const bytes = new Uint8Array([1, 2, 3, 4]);
 		const blob = makeBlobInput({ data: bytes });
 
-		const input = await prepareCommit(commit, [], [blob]);
+		const [prepared] = await prepareBlobs([blob]);
 		bytes[0] = 99;
 
-		expect(input.blobs[0]?.data).toEqual(new Uint8Array([1, 2, 3, 4]));
+		expect(prepared?.data).toEqual(new Uint8Array([1, 2, 3, 4]));
 	});
 
-	// prepareCommit()
+	it('propagates ValidationError when blob data is not a Uint8Array', async () => {
+		const invalidBlob = makeBlobInput({ data: null as unknown as Uint8Array<ArrayBuffer> });
+
+		const rejection = prepareBlobs([invalidBlob]);
+
+		await expect(rejection).rejects.toThrow(ValidationError);
+		await expect(rejection).rejects.toThrow('Invalid blob data: expected Uint8Array');
+	});
+
+	it('propagates ValidationError when a blob fails GitBlobSchema validation (including null bytes in mimeType)', async () => {
+		const invalidBlob = makeBlobInput({ mimeType: 'text/plain\0exe' });
+
+		const error = await prepareBlobs([invalidBlob]).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('Invalid blob record');
+		expect(Array.isArray((error as Error).cause)).toBe(true);
+	});
+});
+
+describe('prepareCommit', () => {
+	it('hashes a root commit with empty objects and blobs into a CommitInput', async () => {
+		const commit = makeCommitInput({ parentId: null });
+
+		const input = await prepareCommit(commit);
+
+		expect(v.safeParse(CommitIdSchema, input.commit.id).success).toBe(true);
+		expect(input.commit).toEqual({ ...commit, id: input.commit.id });
+		expect(input.objects).toEqual([]);
+		expect(input.blobs).toEqual([]);
+	});
+
+	it('produces identical IDs for identical commit inputs', async () => {
+		const commit = makeCommitInput({ parentId: null });
+		const objects = await prepareObjects([
+			makeTreeObjectInput({
+				entries: { 'meta.json': { kind: 'object', id: makeObjectId(1) } }
+			}),
+			makeJsonObjectInput({ data: { name: 'Alice', level: 1 } })
+		]);
+		const blobs = await prepareBlobs([makeBlobInput({ data: new Uint8Array([10, 20, 30]) })]);
+
+		const first = await prepareCommit(commit, objects, blobs);
+		const second = await prepareCommit(commit, objects, blobs);
+
+		expect(first.commit.id).toBe(second.commit.id);
+		expect(first.objects[0]?.id).toBe(second.objects[0]?.id);
+		expect(first.objects[1]?.id).toBe(second.objects[1]?.id);
+		expect(first.blobs[0]?.id).toBe(second.blobs[0]?.id);
+	});
+
+	it('deduplicates prepared objects and blobs with identical IDs', async () => {
+		const commit = makeCommitInput({ parentId: null });
+		const [objA, objB] = await prepareObjects([
+			makeJsonObjectInput({ data: { name: 'Alice' } }),
+			makeJsonObjectInput({ data: { name: 'Alice' } })
+		]);
+		const [blobA, blobB] = await prepareBlobs([
+			makeBlobInput({ data: new Uint8Array([1, 2, 3]) }),
+			makeBlobInput({ data: new Uint8Array([1, 2, 3]) })
+		]);
+
+		const input = await prepareCommit(commit, [objA, objB], [blobA, blobB]);
+
+		expect(input.objects).toHaveLength(1);
+		expect(input.objects[0]?.id).toBe(objA.id);
+		expect(input.blobs).toHaveLength(1);
+		expect(input.blobs[0]?.id).toBe(blobA.id);
+	});
+
+	it('freezes the returned CommitInput, arrays, and commit record', async () => {
+		const commit = makeCommitInput({ parentId: null });
+		const objects = await prepareObjects([makeTreeObjectInput(), makeJsonObjectInput()]);
+		const blobs = await prepareBlobs([makeBlobInput()]);
+
+		const input = await prepareCommit(commit, objects, blobs);
+
+		expect(Object.isFrozen(input)).toBe(true);
+		expect(Object.isFrozen(input.objects)).toBe(true);
+		expect(Object.isFrozen(input.blobs)).toBe(true);
+		expect(Object.isFrozen(input.commit)).toBe(true);
+		expect(Object.isFrozen(input.objects[0])).toBe(true);
+		expect(Object.isFrozen(input.objects[1])).toBe(true);
+		expect(Object.isFrozen(input.blobs[0])).toBe(true);
+	});
+
+	it('throws ValidationError when unprepared objects or blobs are passed to prepareCommit', async () => {
+		const commit = makeCommitInput();
+		const forgedObject = makeTreeObject() as unknown as Prepared<GitObject>;
+		const forgedBlob = makeBlob() as unknown as Prepared<GitBlob>;
+
+		await expect(prepareCommit(commit, [forgedObject])).rejects.toThrow(ValidationError);
+		await expect(prepareCommit(commit, [], [forgedBlob])).rejects.toThrow(ValidationError);
+	});
+
 	it.each([
 		{
 			label: 'a non-finite number',
@@ -301,148 +424,34 @@ describe('prepareCommit', () => {
 	])('throws ValidationError when commit contains $label', async ({ value, expectedCause }) => {
 		const commit = makeCommitInput({ message: value as unknown as string });
 
-		try {
-			await prepareCommit(commit);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Commit record is not JSON-serializable');
-			expect((error as Error).cause).toBeInstanceOf(TypeError);
-			expect(((error as Error).cause as TypeError).message).toBe(expectedCause);
-		}
+		const error = await prepareCommit(commit).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('Commit record is not JSON-serializable');
+		expect((error as Error).cause).toBeInstanceOf(TypeError);
+		expect(((error as Error).cause as TypeError).message).toBe(expectedCause);
 	});
 
 	it('throws ValidationError when commit payload fails CommitSchema validation', async () => {
 		const commit = makeCommitInput({ createdAt: -1 });
 
-		try {
-			await prepareCommit(commit);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Invalid commit record');
-			expect(Array.isArray((error as Error).cause)).toBe(true);
-		}
+		const error = await prepareCommit(commit).catch((err: unknown) => err);
+
+		expect(error).toBeInstanceOf(ValidationError);
+		expect((error as Error).message).toBe('Invalid commit record');
+		expect(Array.isArray((error as Error).cause)).toBe(true);
 	});
 
-	// prepareObject()
-	it('propagates ValidationError when an object has an unsupported type', async () => {
-		const commit = makeCommitInput();
-		const invalidObject = { type: 'unknown', data: {} } as unknown as
-			Omit<GitTreeObject, 'id'> | Omit<GitJsonObject, 'id'>;
-
-		try {
-			await prepareCommit(commit, [invalidObject]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Unsupported object type: unknown');
-		}
-	});
-
-	// prepareTreeObject()
-	it('propagates ValidationError when a tree object fails canonical JSON serialization', async () => {
-		const commit = makeCommitInput();
-		const invalidTree = makeTreeObjectInput({
-			entries: {
-				bad: new Map() as unknown as { kind: 'object'; id: ReturnType<typeof makeObjectId> }
-			}
-		});
-
-		try {
-			await prepareCommit(commit, [invalidTree]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Tree object is not JSON-serializable');
-			expect((error as Error).cause).toBeInstanceOf(TypeError);
-		}
-	});
-
-	it('propagates ValidationError when a tree object fails GitTreeObjectSchema validation', async () => {
-		const commit = makeCommitInput();
-		const invalidTree = makeTreeObjectInput({
-			entries: { '': { kind: 'object', id: makeObjectId(1) } }
-		});
-
-		try {
-			await prepareCommit(commit, [invalidTree]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Invalid tree object record');
-			expect(Array.isArray((error as Error).cause)).toBe(true);
-		}
-	});
-
-	// prepareJsonObject()
-	it('propagates ValidationError when a json object fails canonical JSON serialization', async () => {
-		const commit = makeCommitInput();
-		const invalidJson = makeJsonObjectInput({ data: { count: Number.POSITIVE_INFINITY } });
-
-		try {
-			await prepareCommit(commit, [invalidJson]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('JSON object is not JSON-serializable');
-			expect((error as Error).cause).toBeInstanceOf(TypeError);
-		}
-	});
-
-	it('propagates ValidationError when a json object fails GitJsonObjectSchema validation', async () => {
-		const commit = makeCommitInput();
-		const oversized = makeJsonObjectInput({ data: 'a'.repeat(MAX_OBJECT_SIZE_BYTES + 1) });
-
-		try {
-			await prepareCommit(commit, [oversized]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Invalid JSON object record');
-			expect(Array.isArray((error as Error).cause)).toBe(true);
-		}
-	});
-
-	// prepareBlob()
-	it('propagates ValidationError when blob data is not a Uint8Array', async () => {
-		const commit = makeCommitInput();
-		const invalidBlob = makeBlobInput({ data: null as unknown as Uint8Array<ArrayBuffer> });
-
-		try {
-			await prepareCommit(commit, [], [invalidBlob]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Invalid blob data: expected Uint8Array');
-		}
-	});
-
-	it('propagates ValidationError when a blob fails GitBlobSchema validation (including null bytes in mimeType)', async () => {
-		const commit = makeCommitInput();
-		const invalidBlob = makeBlobInput({ mimeType: 'text/plain\0exe' });
-
-		try {
-			await prepareCommit(commit, [], [invalidBlob]);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ValidationError);
-			expect((error as Error).message).toBe('Invalid blob record');
-			expect(Array.isArray((error as Error).cause)).toBe(true);
-		}
-	});
-
-	// sha256()
 	it('propagates CryptoError when Web Crypto API is unavailable', async () => {
 		const commit = makeCommitInput();
 		vi.stubGlobal('crypto', { ...globalThis.crypto, subtle: undefined });
 
 		try {
-			await prepareCommit(commit);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(CryptoError);
-			expect((error as Error).message).toBe('Web Crypto API is unavailable in this context');
+			const rejection = prepareCommit(commit);
+			await expect(rejection).rejects.toThrow(CryptoError);
+			await expect(rejection).rejects.toThrow(
+				'Web Crypto API is unavailable in this context'
+			);
 		} finally {
 			vi.unstubAllGlobals();
 		}
@@ -454,12 +463,12 @@ describe('prepareCommit', () => {
 		const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockRejectedValueOnce(digestError);
 
 		try {
-			await prepareCommit(commit);
-			expect.unreachable();
-		} catch (error) {
-			expect(error).toBeInstanceOf(CryptoError);
-			expect((error as Error).message).toBe('Failed to compute SHA-256 digest');
-			expect((error as Error).cause).toBe(digestError);
+			const rejection = prepareCommit(commit);
+			await expect(rejection).rejects.toThrow(CryptoError);
+			await expect(rejection).rejects.toMatchObject({
+				message: 'Failed to compute SHA-256 digest',
+				cause: digestError
+			});
 		} finally {
 			digestSpy.mockRestore();
 		}
