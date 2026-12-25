@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	AppError,
+	ConflictError,
 	CorruptRecordError,
 	CryptoError,
 	DatabaseError,
@@ -22,6 +23,7 @@ describe('error hierarchy', () => {
 		{ ErrorClass: TransactionError, expectedName: 'TransactionError' },
 		{ ErrorClass: ValidationError, expectedName: 'ValidationError' },
 		{ ErrorClass: NotFoundError, expectedName: 'NotFoundError' },
+		{ ErrorClass: ConflictError, expectedName: 'ConflictError' },
 		{ ErrorClass: CryptoError, expectedName: 'CryptoError' }
 	])('$expectedName extends AppError and sets name', ({ ErrorClass, expectedName }) => {
 		const err = new ErrorClass('test');
@@ -121,6 +123,15 @@ describe('describeError', () => {
 		expect(describeError(new NotFoundError('Chat does not exist'), ERROR_ACTION)).toEqual(
 			`${ERROR_ACTION}: the requested item was not found`
 		);
+	});
+
+	it('describes user-facing ConflictError reason with action', () => {
+		expect(
+			describeError(
+				new ConflictError('Commit parent (null) does not match ref (main) head (abc)'),
+				ERROR_ACTION
+			)
+		).toEqual(`${ERROR_ACTION}: the operation conflicted with current state`);
 	});
 
 	it('describes user-facing CryptoError reason with action', () => {

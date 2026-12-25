@@ -5,4 +5,5 @@
  * over the data access layer for UI state and route consumers.
  */
 
-export { prepareCommit } from './git';
+export { GitService, prepareCommit } from './git';
+export type { CommitInput } from './git';
