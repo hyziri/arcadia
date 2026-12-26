@@ -8,6 +8,7 @@
 
 import * as v from 'valibot';
 
+import { DbStore, type Database } from '#lib/db';
 import {
 	BlobIdSchema,
 	CommitIdSchema,
@@ -251,4 +252,33 @@ export function makeBlob(overrides: Partial<GitBlob> = {}): GitBlob {
 		...makeBlobInput(overrides),
 		...overrides
 	};
+}
+
+/**
+ * Seeds a {@link Repo} and an initial {@link Ref} pointing to `commitId` into IndexedDB.
+ *
+ * @param db - Open IndexedDB database instance.
+ * @param options - Optional repository and ref overrides.
+ * @param options.repoId - Repository ID to seed (defaults to {@link DEFAULT_REPO_ID}).
+ * @param options.refName - Ref name to seed and set as `headRef` (defaults to {@link DEFAULT_REF_NAME}).
+ * @param options.commitId - Target commit ID for the seeded ref (defaults to `null`).
+ * @param options.repoOverrides - Additional {@link Repo} field overrides (such as `headRef` or timestamps).
+ * @returns Tuple of the persisted `[Repo, Ref]` fixtures.
+ */
+export async function seedRepoAndRef(
+	db: Database,
+	options: {
+		repoId?: RepoId;
+		refName?: RefName;
+		commitId?: CommitId | null;
+		repoOverrides?: Partial<Repo>;
+	} = {}
+): Promise<[Repo, Ref]> {
+	const repoId = options.repoId ?? DEFAULT_REPO_ID;
+	const refName = options.refName ?? DEFAULT_REF_NAME;
+	const commitId = options.commitId ?? null;
+	const repo = makeRepo({ id: repoId, headRef: refName, ...options.repoOverrides });
+	const ref = makeRef({ repoId, name: refName, commitId });
+	await Promise.all([db.add(DbStore.Repos, repo), db.add(DbStore.Refs, ref)]);
+	return [repo, ref];
 }

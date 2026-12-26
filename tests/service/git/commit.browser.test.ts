@@ -11,7 +11,7 @@ import {
 	TransactionError,
 	ValidationError
 } from '#lib/error';
-import type { CommitId, GitObject, TreeEntry } from '#lib/model';
+import type { GitObject, TreeEntry } from '#lib/model';
 import {
 	GitService,
 	prepareBlobs,
@@ -39,22 +39,13 @@ import {
 	makeRepo,
 	makeTreeObject,
 	makeTreeObjectInput,
+	seedRepoAndRef,
 	type TestDb
 } from '../../common';
 
 let testDb: TestDb;
 let db: Database;
 let git: GitService;
-
-async function seedRepoAndRef(
-	commitId: CommitId | null = null,
-	refName = DEFAULT_REF_NAME
-): Promise<void> {
-	const repo = makeRepo({ id: DEFAULT_REPO_ID, headRef: refName });
-	const ref = makeRef({ repoId: DEFAULT_REPO_ID, name: refName, commitId });
-	await db.add(DbStore.Repos, repo);
-	await db.add(DbStore.Refs, ref);
-}
 
 describe('GitService (commit)', () => {
 	beforeEach(async () => {
@@ -70,7 +61,7 @@ describe('GitService (commit)', () => {
 	describe('createCommit', () => {
 		// createCommit()
 		it('creates an initial commit with parentId null and advances ref commitId', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
@@ -90,7 +81,7 @@ describe('GitService (commit)', () => {
 		it('appends commit with parentId and advances ref commitId', async () => {
 			const parentCommit = makeCommit({ id: makeCommitId(1), parentId: null });
 			await db.add(DbStore.Commits, parentCommit);
-			await seedRepoAndRef(parentCommit.id);
+			await seedRepoAndRef(db, { commitId: parentCommit.id });
 
 			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const input = await prepareCommit(
@@ -107,7 +98,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('persists new nested trees, json objects, and blobs atomically and advances ref commitId', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [[leafJson], [leafBlob]] = await Promise.all([
 				prepareObjects([makeJsonObjectInput({ data: { name: 'Aria' } })]),
 				prepareBlobs([makeBlobInput({ data: new Uint8Array([1, 2, 3]) })])
@@ -142,7 +133,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('supports shared DAG nodes when multiple tree entries reference the same objectId or blobId', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [[sharedJson], [sharedBlob]] = await Promise.all([
 				prepareObjects([makeJsonObjectInput({ data: { shared: true } })]),
 				prepareBlobs([makeBlobInput({ data: new Uint8Array([9, 8]) })])
@@ -168,7 +159,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('resolves mixed graphs with both input and already-persisted objects and blobs', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const persistedJson = makeJsonObject({ id: makeObjectId(1) });
 			const persistedBlob = makeBlob({ id: makeBlobId(1) });
 			await db.add(DbStore.Objects, persistedJson);
@@ -199,7 +190,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('stops traversal at already-persisted DB trees without re-walking their descendants', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			// Persisted tree references a missing child; createCommit must not walk into DB trees.
 			const persistedSubTree = makeTreeObject({
 				id: makeObjectId(1),
@@ -237,7 +228,7 @@ describe('GitService (commit)', () => {
 			const mainRef = DEFAULT_REF_NAME;
 			const draftTree = makeTreeObject({ id: makeObjectId(5) });
 			await db.add(DbStore.Objects, draftTree);
-			await seedRepoAndRef(null, mainRef);
+			await seedRepoAndRef(db, { refName: mainRef });
 
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: draftTree.id, message: 'Squash draft' })
@@ -252,7 +243,7 @@ describe('GitService (commit)', () => {
 
 		it('handles object and blob batches exceeding MAX_BATCH_SIZE across chunked lookups and writes', async () => {
 			const count = MAX_BATCH_SIZE + 5;
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 
 			const [preppedJsons, preppedBlobs] = await Promise.all([
 				prepareObjects(
@@ -338,7 +329,7 @@ describe('GitService (commit)', () => {
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 
 			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const input = await prepareCommit(
@@ -416,7 +407,7 @@ describe('GitService (commit)', () => {
 		])(
 			'throws ValidationError when $label was not produced by prepare helpers',
 			async ({ build }) => {
-				await seedRepoAndRef(null);
+				await seedRepoAndRef(db);
 				const forgedInput = await build();
 
 				await expect(
@@ -426,7 +417,7 @@ describe('GitService (commit)', () => {
 		);
 
 		it('propagates TransactionError when a supplied transaction lacks readwrite mode or required stores', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const tree = makeTreeObject({ id: makeObjectId(1) });
 			await db.add(DbStore.Objects, tree);
 			const input = await prepareCommit(makeCommitInput({ parentId: null, treeId: tree.id }));
@@ -472,7 +463,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws ConflictError when commit.parentId is non-null on an empty ref', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const input = await prepareCommit(makeCommitInput({ parentId: makeCommitId(1) }));
 
 			await expect(
@@ -481,7 +472,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws ConflictError when commit.parentId does not match the target ref commitId', async () => {
-			await seedRepoAndRef(makeCommitId(1));
+			await seedRepoAndRef(db, { commitId: makeCommitId(1) });
 			const input = await prepareCommit(makeCommitInput({ parentId: makeCommitId(2) }));
 
 			await expect(
@@ -490,7 +481,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('propagates DatabaseError on idempotent collision with differing data', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
 			const conflictingObject: GitObject = makeJsonObject({
 				id: preppedTree.id,
@@ -510,7 +501,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws ValidationError when commit.treeId in input.objects resolves to a non-tree object', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [preppedJson] = await prepareObjects([makeJsonObjectInput()]);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: preppedJson.id }),
@@ -523,7 +514,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws NotFoundError when commit.treeId does not exist in input.objects or database', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const input = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: makeObjectId(404) })
 			);
@@ -534,7 +525,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws ValidationError when commit.treeId in database resolves to a non-tree object', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const json = makeJsonObject({ id: makeObjectId(1) });
 			await db.add(DbStore.Objects, json);
 			const input = await prepareCommit(makeCommitInput({ parentId: null, treeId: json.id }));
@@ -545,7 +536,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws NotFoundError when a referenced child object does not exist in input or database', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [preppedTree] = await prepareObjects([
 				makeTreeObjectInput({
 					entries: { 'missing.json': { kind: 'object', id: makeObjectId(404) } }
@@ -562,7 +553,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws NotFoundError at the first BFS level with a missing referenced blob in input or database', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const missingBlobId = makeBlobId(404);
 			const missingChildObjectId = makeObjectId(404);
 
@@ -590,7 +581,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws ValidationError when input.objects contains an object unreachable from commit.treeId', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [rootTree, orphanJson] = await prepareObjects([
 				makeTreeObjectInput(),
 				makeJsonObjectInput({ data: { orphan: true } })
@@ -606,7 +597,7 @@ describe('GitService (commit)', () => {
 		});
 
 		it('throws ValidationError when input.blobs contains a blob unreachable from commit.treeId', async () => {
-			await seedRepoAndRef(null);
+			await seedRepoAndRef(db);
 			const [[rootTree], [orphanBlob]] = await Promise.all([
 				prepareObjects([makeTreeObjectInput()]),
 				prepareBlobs([makeBlobInput({ data: new Uint8Array([7, 7]) })])

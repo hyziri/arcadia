@@ -30,7 +30,8 @@ export {
 	makeJsonObject,
 	makeObject,
 	makeBlobInput,
-	makeBlob
+	makeBlob,
+	seedRepoAndRef
 } from './git';
 
 export { DEFAULT_TOAST_ID, makeToastInput, makeToast } from './toast';
