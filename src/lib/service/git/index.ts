@@ -321,6 +321,56 @@ export class GitService {
 	}
 
 	/**
+	 * Fast-forwards `targetRefName` to the head commit of `sourceRefName`.
+	 *
+	 * Preserves `sourceRefName` and does not trigger garbage collection as all commits, objects,
+	 * and blobs remain reachable from `targetRefName`.
+	 *
+	 * @param id - Identifier of the repository containing `sourceRefName` and `targetRefName`.
+	 * @param sourceRefName - Name of the ref to merge from.
+	 * @param targetRefName - Name of the ref to merge into.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @returns The updated {@link Ref} record for `targetRefName`.
+	 * @throws {NotFoundError} If the repository or either ref does not exist.
+	 * @throws {ConflictError} If `sourceRefName` equals `targetRefName`, either ref has no commit history, or `targetRefName` is not an ancestor of `sourceRefName`'s head commit.
+	 * @throws {ValidationError} If the updated ref fails schema validation.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required mode or stores, or the IndexedDB operation fails.
+	 */
+	async mergeRef(
+		id: RepoId,
+		sourceRefName: RefName,
+		targetRefName: RefName,
+		transaction?: Transaction<'readwrite'>
+	): Promise<Ref> {
+		return this.refService.mergeRef(id, sourceRefName, targetRefName, transaction);
+	}
+
+	/**
+	 * Squashes commits from `sourceRefName` ahead of `targetRefName` into a single new commit on
+	 * `targetRefName` and deletes `sourceRefName`.
+	 *
+	 * Any intermediate commits, objects, or blobs no longer reachable from any ref become
+	 * eligible for deferred garbage collection.
+	 *
+	 * Does not accept a caller-supplied transaction because {@link prepareCommit} hashes the
+	 * squashed commit via Web Crypto between reading the source ref and persisting the update,
+	 * which would auto-commit an open IndexedDB transaction and throw an error.
+	 *
+	 * @param id - Identifier of the repository containing `sourceRefName` and `targetRefName`.
+	 * @param sourceRefName - Name of the ref to squash from.
+	 * @param targetRefName - Name of the ref to squash into.
+	 * @returns The updated {@link Ref} record for `targetRefName`.
+	 * @throws {NotFoundError} If the repository, either ref, or source commit does not exist.
+	 * @throws {ConflictError} If `sourceRefName` equals `targetRefName`, `sourceRefName` is the repository's active `headRef`, either ref has no commit history, or `targetRefName` is not an ancestor of `sourceRefName`'s head commit.
+	 * @throws {ValidationError} If commit preparation, the new commit, or updated ref fails schema validation.
+	 * @throws {DatabaseError} If a stored record fails schema validation or the IndexedDB operation fails.
+	 * @throws {CryptoError} If the Web Crypto API is unavailable or SHA-256 hashing fails.
+	 */
+	async squashRef(id: RepoId, sourceRefName: RefName, targetRefName: RefName): Promise<Ref> {
+		return this.refService.squashRef(id, sourceRefName, targetRefName);
+	}
+
+	/**
 	 * Deletes a non-active branch ref from a repository.
 	 *
 	 * Any commits, objects, or blobs only reachable from the deleted ref become eligible
