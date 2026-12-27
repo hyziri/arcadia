@@ -48,7 +48,20 @@ import {
 	RepoRepository
 } from '#lib/data';
 import type { Database, Transaction } from '#lib/db';
-import type { Commit, CommitId, KeysetCursor, Page, Ref, RefName, Repo, RepoId } from '#lib/model';
+import type {
+	BlobId,
+	Commit,
+	CommitId,
+	GitBlob,
+	GitObject,
+	KeysetCursor,
+	ObjectId,
+	Page,
+	Ref,
+	RefName,
+	Repo,
+	RepoId
+} from '#lib/model';
 
 import {
 	CommitService,
@@ -272,6 +285,59 @@ export class GitService {
 		transaction?: Transaction
 	): Promise<Commit[]> {
 		return this.commits.getAncestors(commitId, limit, transaction);
+	}
+
+	/**
+	 * Retrieves a {@link GitObject} node by ID.
+	 *
+	 * @param objectId - Content-addressed identifier of the object to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns The {@link GitObject} record, or `null` if not found.
+	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getObject(objectId: ObjectId, transaction?: Transaction): Promise<GitObject | null> {
+		return this.objects.get(objectId, transaction);
+	}
+
+	/**
+	 * Retrieves a {@link GitBlob} payload by ID.
+	 *
+	 * @param blobId - Content-addressed identifier of the blob to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns The {@link GitBlob} record, or `null` if not found.
+	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getBlob(blobId: BlobId, transaction?: Transaction): Promise<GitBlob | null> {
+		return this.blobs.get(blobId, transaction);
+	}
+
+	/**
+	 * Retrieves a batch of {@link GitObject} nodes by IDs.
+	 *
+	 * @param objectIds - Content-addressed identifiers of the objects to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A map of {@link ObjectId} to {@link GitObject} records for matching objects found (missing IDs are omitted).
+	 * @throws {ValidationError} If the number of unique `objectIds` exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getObjects(
+		objectIds: ObjectId[],
+		transaction?: Transaction
+	): Promise<Map<ObjectId, GitObject>> {
+		return this.objects.getMany(objectIds, transaction);
+	}
+
+	/**
+	 * Retrieves a batch of {@link GitBlob} payloads by IDs.
+	 *
+	 * @param blobIds - Content-addressed identifiers of the blobs to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A map of {@link BlobId} to {@link GitBlob} records for matching blobs found (missing IDs are omitted).
+	 * @throws {ValidationError} If the number of unique `blobIds` exceeds the maximum batch size.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getBlobs(blobIds: BlobId[], transaction?: Transaction): Promise<Map<BlobId, GitBlob>> {
+		return this.blobs.getMany(blobIds, transaction);
 	}
 
 	/**
