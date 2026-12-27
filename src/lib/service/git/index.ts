@@ -4,6 +4,40 @@
  * Orchestrates multi-store transactional workflows across the git persistence layer and
  * provides {@link prepareObjects}, {@link prepareBlobs}, and {@link prepareCommit} to hash
  * blobs, objects, and commits into a {@link CommitInput} before opening an IndexedDB transaction.
+ *
+ * @example
+ * ```ts
+ * import { DbStore, withTransaction } from '#lib/db';
+ * import { GitService, prepareBlobs, prepareCommit, prepareObjects } from '#lib/service';
+ *
+ * const git = new GitService(db);
+ *
+ * // Always hash blobs, objects, and commits BEFORE opening an IndexedDB transaction;
+ * // awaiting Web Crypto inside `withTransaction` will auto-commit the transaction early and error.
+ * const [blob] = await prepareBlobs([{ mimeType: 'image/png', data: bytes }]);
+ * const [jsonObj] = await prepareObjects([{ type: 'json', data: { name: 'Aria' } }]);
+ * const [rootTree] = await prepareObjects([
+ *     {
+ *         type: 'tree',
+ *         entries: {
+ *             'character.json': { kind: 'object', id: jsonObj.id },
+ *             'notes.txt': { kind: 'blob', id: blob.id }
+ *         }
+ *     }
+ * ]);
+ * const input = await prepareCommit(
+ *     { parentId: null, treeId: rootTree.id, message: 'Initial commit', createdAt: Date.now() },
+ *     [rootTree, jsonObj],
+ *     [blob]
+ * );
+ *
+ * const stores = [DbStore.Repos, DbStore.Refs, DbStore.Commits, DbStore.Objects, DbStore.Blobs];
+ * const [repo, mainRef, commit] = await withTransaction(db, stores, 'readwrite', null, async (tx) => {
+ *     const [createdRepo, createdRef] = await git.createRepo(tx);
+ *     const createdCommit = await git.createCommit(createdRepo.id, createdRef.name, input, tx);
+ *     return [createdRepo, createdRef, createdCommit] as const;
+ * });
+ * ```
  */
 
 import {
@@ -14,7 +48,7 @@ import {
 	RepoRepository
 } from '#lib/data';
 import type { Database, Transaction } from '#lib/db';
-import type { Commit, CommitId, Ref, RefName, Repo, RepoId } from '#lib/model';
+import type { Commit, CommitId, KeysetCursor, Page, Ref, RefName, Repo, RepoId } from '#lib/model';
 
 import {
 	CommitService,
@@ -24,6 +58,7 @@ import {
 	type CommitInput,
 	type Prepared
 } from './commit';
+import { RefService } from './ref';
 import { RepoService } from './repo';
 
 export { prepareBlobs, prepareCommit, prepareObjects, type CommitInput, type Prepared };
@@ -42,6 +77,7 @@ export class GitService {
 	private readonly objects: ObjectRepository;
 	private readonly blobs: BlobRepository;
 	private readonly repoService: RepoService;
+	private readonly refService: RefService;
 	private readonly commitService: CommitService;
 
 	/**
@@ -56,6 +92,7 @@ export class GitService {
 		this.objects = new ObjectRepository(db);
 		this.blobs = new BlobRepository(db);
 		this.repoService = new RepoService(db, this.repos, this.refs);
+		this.refService = new RefService(db, this.repos, this.refs, this.commits);
 		this.commitService = new CommitService(
 			db,
 			this.refs,
@@ -94,6 +131,28 @@ export class GitService {
 	 */
 	async forkRepo(id: RepoId, transaction?: Transaction<'readwrite'>): Promise<Repo> {
 		return this.repoService.forkRepo(id, transaction);
+	}
+
+	/**
+	 * Creates a new branch ref pointing to `null` (no commits yet) in an existing repository.
+	 *
+	 * Does not modify the repository's active `headRef`.
+	 *
+	 * @param id - Identifier of the repository to create the ref in.
+	 * @param refName - Name of the ref to create (e.g. `"draft"`).
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @returns The newly created {@link Ref} record.
+	 * @throws {ValidationError} If `refName` fails schema validation.
+	 * @throws {NotFoundError} If no repository with `id` exists.
+	 * @throws {ConflictError} If a ref with the same name already exists in the repository.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required mode or stores, or the IndexedDB operation fails.
+	 */
+	async createRef(
+		id: RepoId,
+		refName: string,
+		transaction?: Transaction<'readwrite'>
+	): Promise<Ref> {
+		return this.refService.createRef(id, refName, transaction);
 	}
 
 	/**
@@ -150,6 +209,39 @@ export class GitService {
 	}
 
 	/**
+	 * Retrieves a {@link Ref} record by repository ID and ref name.
+	 *
+	 * @param id - Identifier of the repository containing the ref.
+	 * @param refName - Name of the ref to retrieve.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns The {@link Ref} record, or `null` if not found.
+	 * @throws {DatabaseError} If the stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getRef(id: RepoId, refName: RefName, transaction?: Transaction): Promise<Ref | null> {
+		return this.refs.get(id, refName, transaction);
+	}
+
+	/**
+	 * Retrieves a paginated slice of {@link Ref} records belonging to a repository.
+	 *
+	 * @param id - Identifier of the repository whose refs to list.
+	 * @param cursor - Optional keyset cursor for forward or backward pagination.
+	 * @param limit - Optional maximum number of refs to return per page.
+	 * @param transaction - Optional caller-owned transaction to use.
+	 * @returns A {@link Page} of {@link Ref} records and pagination cursors.
+	 * @throws {ValidationError} If `cursor` or `limit` is invalid.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
+	 */
+	async getPaginatedRefs(
+		id: RepoId,
+		cursor?: KeysetCursor<RefName>,
+		limit?: number,
+		transaction?: Transaction
+	): Promise<Page<Ref, RefName>> {
+		return this.refs.getPaginated(id, cursor, limit, transaction);
+	}
+
+	/**
 	 * Retrieves a {@link Commit} record by ID.
 	 *
 	 * @param commitId - Content-addressed identifier of the commit to retrieve.
@@ -198,6 +290,52 @@ export class GitService {
 		transaction?: Transaction<'readwrite'>
 	): Promise<Repo> {
 		return this.repoService.setHeadRef(id, refName, transaction);
+	}
+
+	/**
+	 * Rewinds or updates a ref's `commitId` to an ancestor of its current head commit.
+	 *
+	 * Any commits, objects, or blobs no longer reachable from any ref become eligible for
+	 * deferred garbage collection.
+	 *
+	 * @param id - Identifier of the repository containing `refName`.
+	 * @param refName - Name of the ref to update.
+	 * @param commitId - Target commit ID to point the ref to.
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @returns The updated {@link Ref} record.
+	 * @throws {NotFoundError} If the target commit or ref does not exist.
+	 * @throws {ConflictError} If the ref has no commit history.
+	 * @throws {ValidationError} If `commitId` is not an ancestor of the ref's head commit or the updated ref fails schema validation.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required mode or stores, or the IndexedDB operation fails.
+	 */
+	async setHeadCommit(
+		id: RepoId,
+		refName: RefName,
+		commitId: CommitId,
+		transaction?: Transaction<'readwrite'>
+	): Promise<Ref> {
+		return this.refService.setHeadCommit(id, refName, commitId, transaction);
+	}
+
+	/**
+	 * Deletes a non-active branch ref from a repository.
+	 *
+	 * Any commits, objects, or blobs only reachable from the deleted ref become eligible
+	 * for deferred garbage collection.
+	 *
+	 * @param id - Identifier of the repository containing `refName`.
+	 * @param refName - Name of the ref to delete (must not be the repository's active `headRef`).
+	 * @param transaction - Optional caller-owned readwrite transaction to use.
+	 * @throws {NotFoundError} If the repository or ref does not exist.
+	 * @throws {ConflictError} If `refName` is currently the repository's active `headRef`.
+	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required mode or stores, or the IndexedDB operation fails.
+	 */
+	async deleteRef(
+		id: RepoId,
+		refName: RefName,
+		transaction?: Transaction<'readwrite'>
+	): Promise<void> {
+		return this.refService.deleteRef(id, refName, transaction);
 	}
 
 	/**
