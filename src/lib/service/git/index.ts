@@ -134,25 +134,28 @@ export class GitService {
 	}
 
 	/**
-	 * Creates a new branch ref pointing to `null` (no commits yet) in an existing repository.
+	 * Creates a new branch ref pointing to the same commit as `sourceRef` (or the repository's
+	 * active `headRef` when `sourceRef` is omitted).
 	 *
 	 * Does not modify the repository's active `headRef`.
 	 *
 	 * @param id - Identifier of the repository to create the ref in.
 	 * @param refName - Name of the ref to create (e.g. `"draft"`).
+	 * @param sourceRef - Optional existing ref to branch from (defaults to the repository's active `headRef`).
 	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The newly created {@link Ref} record.
 	 * @throws {ValidationError} If `refName` fails schema validation.
-	 * @throws {NotFoundError} If no repository with `id` exists.
-	 * @throws {ConflictError} If a ref with the same name already exists in the repository.
+	 * @throws {NotFoundError} If the repository or source ref does not exist.
+	 * @throws {ConflictError} If a ref with the same name already exists in the repository, or the source ref has no commit history.
 	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required mode or stores, or the IndexedDB operation fails.
 	 */
 	async createRef(
 		id: RepoId,
 		refName: string,
+		sourceRef?: RefName,
 		transaction?: Transaction<'readwrite'>
 	): Promise<Ref> {
-		return this.refService.createRef(id, refName, transaction);
+		return this.refService.createRef(id, refName, sourceRef, transaction);
 	}
 
 	/**

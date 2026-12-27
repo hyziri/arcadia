@@ -23,10 +23,11 @@ export class RefService {
 		private readonly commits: CommitRepository
 	) {}
 
-	/** Creates a new branch ref pointing to `null` in an existing repository. */
+	/** Creates a new branch ref pointing to `sourceRef` (or the repository's active `headRef`). */
 	async createRef(
 		id: RepoId,
 		refName: string,
+		sourceRef?: RefName,
 		transaction?: Transaction<'readwrite'>
 	): Promise<Ref> {
 		const refNameResult = v.safeParse(RefNameSchema, refName);
@@ -48,12 +49,28 @@ export class RefService {
 					throw new NotFoundError(`Repo (${id}) not found`);
 				}
 
-				const ref = await this.refs.get(id, validRefName, tx);
-				if (ref !== null) {
+				const existingRef = await this.refs.get(id, validRefName, tx);
+				if (existingRef !== null) {
 					throw new ConflictError(`Ref (${validRefName}) already exists in repo (${id})`);
 				}
 
-				return this.refs.create({ repoId: id, name: validRefName, commitId: null }, tx);
+				const baseRefName = sourceRef ?? repo.headRef;
+				const baseRef = await this.refs.get(id, baseRefName, tx);
+				if (!baseRef) {
+					throw new NotFoundError(
+						`Source ref (${baseRefName}) not found in repo (${id})`
+					);
+				}
+				if (baseRef.commitId === null) {
+					throw new ConflictError(
+						`Cannot create new ref (${validRefName}) in repo (${id}) from source ref (${baseRefName}) with no commit history`
+					);
+				}
+
+				return this.refs.create(
+					{ repoId: id, name: validRefName, commitId: baseRef.commitId },
+					tx
+				);
 			}
 		);
 	}

@@ -35,22 +35,43 @@ describe('GitService (ref)', () => {
 	});
 
 	describe('createRef', () => {
-		it('creates a new ref with commitId set to null for an existing repository', async () => {
-			const [repo] = await seedRepoAndRef(db);
-			const newRefName = makeRefName(1);
+		it('creates a new ref pointing to the repository active headRef commitId', async () => {
+			const [repo] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
+			const newRefName = 'draft';
 
 			const created = await git.createRef(repo.id, newRefName);
 
 			expect(created).toEqual({
 				repoId: repo.id,
 				name: newRefName,
-				commitId: null
+				commitId: DEFAULT_COMMIT_ID
+			});
+			await expect(db.get(DbStore.Refs, [repo.id, created.name])).resolves.toEqual(created);
+		});
+
+		it('creates a new ref pointing to an explicit sourceRef commitId', async () => {
+			const [repo] = await seedRepoAndRef(db, { commitId: makeCommitId(1) });
+			const sourceRef = makeRef({
+				repoId: repo.id,
+				name: makeRefName(1),
+				commitId: makeCommitId(2)
+			});
+			const newRefName = makeRefName(2);
+			await db.add(DbStore.Refs, sourceRef);
+
+			const created = await git.createRef(repo.id, newRefName, sourceRef.name);
+
+			expect(created).toEqual({
+				repoId: repo.id,
+				name: newRefName,
+				commitId: sourceRef.commitId
 			});
 			await expect(db.get(DbStore.Refs, [repo.id, newRefName])).resolves.toEqual(created);
 		});
 
 		it('creates a ref without altering the repository active headRef', async () => {
 			const [repo] = await seedRepoAndRef(db, {
+				commitId: DEFAULT_COMMIT_ID,
 				repoOverrides: { headRef: DEFAULT_REF_NAME }
 			});
 			const newRefName = makeRefName(1);
@@ -62,7 +83,7 @@ describe('GitService (ref)', () => {
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
-			const [repo] = await seedRepoAndRef(db);
+			const [repo] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
 			const newRefName = makeRefName(1);
 
 			await expect(
@@ -72,7 +93,7 @@ describe('GitService (ref)', () => {
 					'readwrite',
 					null,
 					async (tx) => {
-						await git.createRef(repo.id, newRefName, tx);
+						await git.createRef(repo.id, newRefName, undefined, tx);
 						throw new AbortError('rollback');
 					}
 				)
@@ -82,7 +103,7 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws ValidationError when refName fails validation', async () => {
-			const [repo] = await seedRepoAndRef(db);
+			const [repo] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
 
 			await expect(git.createRef(repo.id, '')).rejects.toThrow(ValidationError);
 		});
@@ -94,12 +115,26 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws ConflictError when a ref with the same name already exists in the repository', async () => {
-			const [repo, existingRef] = await seedRepoAndRef(db);
+			const [repo, existingRef] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
 
 			await expect(git.createRef(repo.id, existingRef.name)).rejects.toThrow(ConflictError);
 			await expect(db.get(DbStore.Refs, [repo.id, existingRef.name])).resolves.toEqual(
 				existingRef
 			);
+		});
+
+		it('throws NotFoundError when the source ref does not exist', async () => {
+			const [repo] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
+
+			await expect(git.createRef(repo.id, makeRefName(1), makeRefName(2))).rejects.toThrow(
+				NotFoundError
+			);
+		});
+
+		it('throws ConflictError when the source ref has no commit history', async () => {
+			const [repo] = await seedRepoAndRef(db, { commitId: null });
+
+			await expect(git.createRef(repo.id, makeRefName(1))).rejects.toThrow(ConflictError);
 		});
 	});
 
