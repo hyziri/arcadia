@@ -107,9 +107,9 @@ export class RefService {
 				}
 				if (commitId === headCommitId) return ref;
 
-				const ancestor = await this.isAncestor(headCommitId, commitId, tx);
-				if (!ancestor) {
-					throw new ValidationError(
+				const isAncestor = await this.isAncestor(headCommitId, commitId, tx);
+				if (!isAncestor) {
+					throw new ConflictError(
 						`Commit (${commitId}) is not an ancestor of the current head commit (${headCommitId}) for ref (${refName})`
 					);
 				}

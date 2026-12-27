@@ -373,8 +373,8 @@ export class GitService {
 	 * @param transaction - Optional caller-owned readwrite transaction to use.
 	 * @returns The updated {@link Ref} record.
 	 * @throws {NotFoundError} If the target commit or ref does not exist.
-	 * @throws {ConflictError} If the ref has no commit history.
-	 * @throws {ValidationError} If `commitId` is not an ancestor of the ref's head commit or the updated ref fails schema validation.
+	 * @throws {ConflictError} If the ref has no commit history or `commitId` is not an ancestor of the ref's head commit.
+	 * @throws {ValidationError} If the updated ref fails schema validation.
 	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required mode or stores, or the IndexedDB operation fails.
 	 */
 	async setHeadCommit(

@@ -309,7 +309,7 @@ describe('GitService (ref)', () => {
 			await expect(db.get(DbStore.Refs, [repo.id, ref.name])).resolves.toEqual(ref);
 		});
 
-		it('throws ValidationError when commitId is not an ancestor of the current ref commitId', async () => {
+		it('throws ConflictError when commitId is not an ancestor of the current ref commitId', async () => {
 			const head = makeCommit({ id: makeCommitId(1), parentId: null });
 			const unrelated = makeCommit({ id: makeCommitId(2), parentId: null });
 			const [repo, ref] = await seedRepoAndRef(db, {
@@ -318,7 +318,7 @@ describe('GitService (ref)', () => {
 			await Promise.all([head, unrelated].map((c) => db.add(DbStore.Commits, c)));
 
 			await expect(git.setHeadCommit(repo.id, ref.name, unrelated.id)).rejects.toThrow(
-				ValidationError
+				ConflictError
 			);
 			await expect(db.get(DbStore.Refs, [repo.id, ref.name])).resolves.toEqual(ref);
 		});
