@@ -13,7 +13,8 @@ import {
 import { DbStore, withTransaction, type Database, type Transaction } from '#lib/db';
 import { ConflictError, NotFoundError, summarizeIssues, ValidationError } from '#lib/error';
 import { RefNameSchema, type CommitId, type Ref, type RefName, type RepoId } from '#lib/model';
-import { prepareCommit } from './commit';
+
+import { prepareCommit } from './prepare';
 
 /** Coordinates branch ref creation, head-commit rewinding, and deletion. */
 export class RefService {

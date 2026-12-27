@@ -63,14 +63,14 @@ import type {
 	RepoId
 } from '#lib/model';
 
+import { CommitService } from './commit';
 import {
-	CommitService,
 	prepareBlobs,
 	prepareCommit,
 	prepareObjects,
 	type CommitInput,
 	type Prepared
-} from './commit';
+} from './prepare';
 import { RefService } from './ref';
 import { RepoService } from './repo';
 
