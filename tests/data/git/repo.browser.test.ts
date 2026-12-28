@@ -10,7 +10,7 @@ import {
 	TransactionError,
 	ValidationError
 } from '#lib/error';
-import type { RefName } from '#lib/model';
+import type { RefName, Timestamp } from '#lib/model';
 
 import {
 	createTestDb,
@@ -18,6 +18,7 @@ import {
 	makeRefName,
 	makeRepo,
 	makeRepoId,
+	makeTimestamp,
 	type TestDb
 } from '../../common';
 
@@ -113,8 +114,8 @@ describe('RepoRepository', () => {
 		it('throws CorruptRecordError when the stored record fails schema validation', async () => {
 			const corrupt = makeRepo({
 				headRef: '' as unknown as RefName,
-				createdAt: -1,
-				updatedAt: 0
+				createdAt: -1 as unknown as Timestamp,
+				updatedAt: makeTimestamp(0)
 			});
 			await db.add(DbStore.Repos, corrupt);
 
@@ -198,8 +199,8 @@ describe('RepoRepository', () => {
 		it('throws CorruptRecordError when a stored record fails schema validation', async () => {
 			const corrupt = makeRepo({
 				headRef: '' as unknown as RefName,
-				createdAt: -1,
-				updatedAt: 0
+				createdAt: -1 as unknown as Timestamp,
+				updatedAt: makeTimestamp(0)
 			});
 			await db.add(DbStore.Repos, corrupt);
 
@@ -221,7 +222,7 @@ describe('RepoRepository', () => {
 	describe('update', () => {
 		it('updates an existing repo and returns the updated record', async () => {
 			const initial = makeRepo();
-			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: makeTimestamp(2000) };
 			const expected = { ...initial, ...patch };
 			await db.add(DbStore.Repos, initial);
 
@@ -234,7 +235,7 @@ describe('RepoRepository', () => {
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
 			const initial = makeRepo();
-			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: makeTimestamp(2000) };
 			await db.add(DbStore.Repos, initial);
 
 			await expect(
@@ -272,7 +273,7 @@ describe('RepoRepository', () => {
 
 		it('throws NotFoundError when updating a repo that does not exist', async () => {
 			const missingId = DEFAULT_REPO_ID;
-			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: makeTimestamp(2000) };
 
 			await expect(repos.update(missingId, patch)).rejects.toThrow(NotFoundError);
 			await expect(db.get(DbStore.Repos, missingId)).resolves.toBeUndefined();
@@ -280,7 +281,7 @@ describe('RepoRepository', () => {
 
 		it('throws TransactionError when supplied a readonly transaction', async () => {
 			const existing = makeRepo();
-			const patch = { headRef: makeRefName(1), updatedAt: 2000 };
+			const patch = { headRef: makeRefName(1), updatedAt: makeTimestamp(2000) };
 			await db.add(DbStore.Repos, existing);
 
 			await expect(

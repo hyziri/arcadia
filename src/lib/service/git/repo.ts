@@ -8,6 +8,7 @@ import { MAX_REF_LIMIT, type RefRepository, type RepoRepository } from '#lib/dat
 import { DbStore, withTransaction, type Database, type Transaction } from '#lib/db';
 import { NotFoundError } from '#lib/error';
 import {
+	nowTimestamp,
 	RefNameSchema,
 	RepoIdSchema,
 	type AfterCursor,
@@ -35,7 +36,7 @@ export class RepoService {
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const now = Date.now();
+				const now = nowTimestamp();
 				const repo = await this.repos.create(
 					{
 						id: v.parse(RepoIdSchema, crypto.randomUUID()),
@@ -67,7 +68,7 @@ export class RepoService {
 					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
-				const now = Date.now();
+				const now = nowTimestamp();
 				const newRepo = await this.repos.create(
 					{
 						id: v.parse(RepoIdSchema, crypto.randomUUID()),
@@ -121,7 +122,7 @@ export class RepoService {
 
 				return await this.repos.update(
 					repoId,
-					{ headRef: refName, updatedAt: Date.now() },
+					{ headRef: refName, updatedAt: nowTimestamp() },
 					tx
 				);
 			}

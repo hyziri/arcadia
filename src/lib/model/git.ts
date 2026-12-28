@@ -17,6 +17,9 @@ import {
 } from './identifier';
 import { MAX_METADATA_STRING_LENGTH } from './constant';
 
+/** Maximum valid ECMAScript Date timestamp in milliseconds (+275,760-09-13). */
+export const MAX_TIMESTAMP_MS = 8_640_000_000_000_000;
+
 /** Maximum size limit for a git object's data. */
 export const MAX_OBJECT_SIZE_BYTES = 1 * 1024 * 1024; // 1 MiB
 /** Maximum size limit for a git blob's data. */
@@ -27,7 +30,13 @@ export const MAX_TREE_ENTRIES = 100;
 const textEncoder = new TextEncoder();
 
 /** Non-negative integer Unix epoch timestamp in milliseconds. */
-export const TimestampSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
+export const TimestampSchema = v.pipe(
+	v.number(),
+	v.safeInteger(),
+	v.minValue(0),
+	v.maxValue(MAX_TIMESTAMP_MS),
+	v.brand('Timestamp')
+);
 
 /**
  * Repository metadata tracking the active branch ref.
@@ -161,6 +170,9 @@ export const GitBlobSchema = v.pipe(
 	v.readonly()
 );
 
+/** Branded Unix epoch timestamp in milliseconds. */
+export type Timestamp = v.InferOutput<typeof TimestampSchema>;
+
 /** Repository metadata record. */
 export type Repo = v.InferOutput<typeof RepoSchema>;
 
@@ -184,6 +196,15 @@ export type GitObject = v.InferOutput<typeof GitObjectSchema>;
 
 /** Immutable binary asset in the global blob store. */
 export type GitBlob = v.InferOutput<typeof GitBlobSchema>;
+
+/**
+ * Returns the current Unix epoch time as a branded {@link Timestamp}.
+ *
+ * @returns Schema-validated millisecond timestamp from `Date.now()`.
+ */
+export function nowTimestamp(): Timestamp {
+	return v.parse(TimestampSchema, Date.now());
+}
 
 /** Returns whether `value` is JSON-serializable and within {@link MAX_OBJECT_SIZE_BYTES} UTF-8 bytes. */
 function isWithinObjectSizeLimit(value: unknown): boolean {

@@ -15,6 +15,7 @@ import {
 	ObjectIdSchema,
 	RefNameSchema,
 	RepoIdSchema,
+	TimestampSchema,
 	type BlobId,
 	type Commit,
 	type CommitId,
@@ -26,7 +27,8 @@ import {
 	type Ref,
 	type RefName,
 	type Repo,
-	type RepoId
+	type RepoId,
+	type Timestamp
 } from '#lib/model';
 
 /** Default repository ID used across test fixtures. */
@@ -39,6 +41,8 @@ export const DEFAULT_COMMIT_ID = makeCommitId(0);
 export const DEFAULT_OBJECT_ID = makeObjectId(0);
 /** Default blob ID used across test fixtures. */
 export const DEFAULT_BLOB_ID = makeBlobId(0);
+/** Default Unix epoch timestamp in milliseconds used across test fixtures. */
+export const DEFAULT_TIMESTAMP = makeTimestamp(1000);
 
 /**
  * Builds a deterministic {@link RepoId} from a numeric index.
@@ -95,6 +99,17 @@ export function makeBlobId(index: number): BlobId {
 }
 
 /**
+ * Builds a deterministic {@link Timestamp} from a millisecond epoch value.
+ *
+ * @param value - Non-negative integer Unix epoch timestamp in milliseconds.
+ * @returns A schema-validated {@link Timestamp}.
+ * @throws {v.ValiError} If `value` is not a valid millisecond timestamp.
+ */
+export function makeTimestamp(value: number): Timestamp {
+	return v.parse(TimestampSchema, value);
+}
+
+/**
  * Creates a {@link Repo} test fixture with sensible defaults.
  *
  * @param overrides - Partial repository fields to override the defaults.
@@ -104,8 +119,8 @@ export function makeRepo(overrides: Partial<Repo> = {}): Repo {
 	return {
 		id: DEFAULT_REPO_ID,
 		headRef: DEFAULT_REF_NAME,
-		createdAt: 1000,
-		updatedAt: 1000,
+		createdAt: DEFAULT_TIMESTAMP,
+		updatedAt: DEFAULT_TIMESTAMP,
 		...overrides
 	};
 }
@@ -136,7 +151,7 @@ export function makeCommitInput(overrides: Partial<Omit<Commit, 'id'>> = {}): Om
 		parentId: null,
 		treeId: DEFAULT_OBJECT_ID,
 		message: 'message',
-		createdAt: 1000,
+		createdAt: DEFAULT_TIMESTAMP,
 		...overrides
 	};
 }

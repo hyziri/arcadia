@@ -12,7 +12,8 @@ import {
 	type GitBlob,
 	type GitJsonObject,
 	type GitObject,
-	type GitTreeObject
+	type GitTreeObject,
+	type Timestamp
 } from '#lib/model';
 
 import {
@@ -487,7 +488,7 @@ describe('prepareCommit', () => {
 	});
 
 	it('throws ValidationError when commit payload fails CommitSchema validation', async () => {
-		const commit = makeCommitInput({ createdAt: -1 });
+		const commit = makeCommitInput({ createdAt: -1 as unknown as Timestamp });
 
 		const error = await prepareCommit(commit).catch((err: unknown) => err);
 
