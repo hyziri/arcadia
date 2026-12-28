@@ -48,7 +48,7 @@ export const DEFAULT_BLOB_ID = makeBlobId(0);
  * @throws {v.ValiError} If `index` cannot be formatted as a valid UUID.
  */
 export function makeRepoId(index: number): RepoId {
-	return v.parse(RepoIdSchema, `01950000-0000-7000-8000-${String(index).padStart(12, '0')}`);
+	return v.parse(RepoIdSchema, `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`);
 }
 
 /**
