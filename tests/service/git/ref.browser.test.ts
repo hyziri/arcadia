@@ -24,6 +24,31 @@ let testDb: TestDb;
 let db: Database;
 let git: GitService;
 
+/** Seeds a repo with a linear commit chain where `targetRef` points to `root` and `sourceRef` points to `head`. */
+async function seedBranchedRepo({ commitCount = 2 }: { commitCount?: number } = {}) {
+	const commits = Array.from({ length: commitCount }, (_, i) =>
+		makeCommit({
+			id: makeCommitId(i + 1),
+			parentId: i === 0 ? null : makeCommitId(i),
+			treeId: makeObjectId(i + 1),
+			message: `commit ${i + 1}`
+		})
+	);
+	const root = commits[0];
+	const head = commits[commits.length - 1];
+	const [repo, targetRef] = await seedRepoAndRef(db, { commitId: root.id });
+	const sourceRef = makeRef({
+		repoId: repo.id,
+		name: makeRefName(1),
+		commitId: head.id
+	});
+	await Promise.all([
+		...commits.map((c) => db.add(DbStore.Commits, c)),
+		db.add(DbStore.Refs, sourceRef)
+	]);
+	return { repo, targetRef, sourceRef, root, head };
+}
+
 describe('GitService (ref)', () => {
 	beforeEach(async () => {
 		testDb = await createTestDb('git-service-ref');
@@ -407,18 +432,7 @@ describe('GitService (ref)', () => {
 
 	describe('mergeRef', () => {
 		it('fast-forwards targetRef to sourceRef head commit without deleting sourceRef and returns updated targetRef', async () => {
-			const root = makeCommit({ id: makeCommitId(1), parentId: null });
-			const head = makeCommit({ id: makeCommitId(2), parentId: root.id });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all([root, head].map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
+			const { repo, targetRef, sourceRef, head } = await seedBranchedRepo();
 
 			const updated = await git.mergeRef(repo.id, sourceRef.name, targetRef.name);
 
@@ -434,25 +448,9 @@ describe('GitService (ref)', () => {
 		});
 
 		it('fast-forwards targetRef across deep commit history', async () => {
-			const totalCommits = MAX_ANCESTOR_LIMIT + 5;
-			const commits = Array.from({ length: totalCommits }, (_, i) =>
-				makeCommit({
-					id: makeCommitId(i + 1),
-					parentId: i === 0 ? null : makeCommitId(i)
-				})
-			);
-			const root = commits[0];
-			const head = commits[commits.length - 1];
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
+			const { repo, targetRef, sourceRef, head } = await seedBranchedRepo({
+				commitCount: MAX_ANCESTOR_LIMIT + 5
 			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all(commits.map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
 
 			const updated = await git.mergeRef(repo.id, sourceRef.name, targetRef.name);
 
@@ -461,17 +459,7 @@ describe('GitService (ref)', () => {
 		});
 
 		it('returns targetRef unchanged when sourceRef and targetRef already point to the same commit', async () => {
-			const head = makeCommit({ id: makeCommitId(1), parentId: null });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: head.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await db.add(DbStore.Commits, head);
-			await db.add(DbStore.Refs, sourceRef);
+			const { repo, targetRef, sourceRef } = await seedBranchedRepo({ commitCount: 1 });
 
 			const result = await git.mergeRef(repo.id, sourceRef.name, targetRef.name);
 
@@ -483,18 +471,7 @@ describe('GitService (ref)', () => {
 
 		it('participates in a caller-supplied readwrite transaction and rolls back on abort', async () => {
 			class AbortError extends AppError {}
-			const root = makeCommit({ id: makeCommitId(1), parentId: null });
-			const head = makeCommit({ id: makeCommitId(2), parentId: root.id });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all([root, head].map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
+			const { repo, targetRef, sourceRef } = await seedBranchedRepo();
 
 			await expect(
 				withTransaction(
@@ -670,27 +647,9 @@ describe('GitService (ref)', () => {
 		});
 
 		it('squashes sourceRef across deep commit history', async () => {
-			const totalCommits = MAX_ANCESTOR_LIMIT + 5;
-			const commits = Array.from({ length: totalCommits }, (_, i) =>
-				makeCommit({
-					id: makeCommitId(i + 1),
-					parentId: i === 0 ? null : makeCommitId(i),
-					treeId: makeObjectId(i + 1),
-					message: `commit ${i + 1}`
-				})
-			);
-			const root = commits[0];
-			const head = commits[commits.length - 1];
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
+			const { repo, targetRef, sourceRef, root, head } = await seedBranchedRepo({
+				commitCount: MAX_ANCESTOR_LIMIT + 5
 			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all(commits.map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
 
 			const updated = await git.squashRef(repo.id, sourceRef.name, targetRef.name);
 
@@ -703,18 +662,7 @@ describe('GitService (ref)', () => {
 		});
 
 		it('rolls back commit creation and targetRef update if deleting sourceRef fails', async () => {
-			const root = makeCommit({ id: makeCommitId(1), parentId: null });
-			const head = makeCommit({ id: makeCommitId(2), parentId: root.id });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all([root, head].map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
+			const { repo, targetRef, sourceRef } = await seedBranchedRepo();
 
 			const refDeleteSpy = vi
 				.spyOn(RefRepository.prototype, 'delete')
@@ -867,17 +815,7 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws ConflictError when sourceRef and targetRef point to the same commit', async () => {
-			const head = makeCommit({ id: makeCommitId(1), parentId: null });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: head.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await db.add(DbStore.Commits, head);
-			await db.add(DbStore.Refs, sourceRef);
+			const { repo, targetRef, sourceRef } = await seedBranchedRepo({ commitCount: 1 });
 
 			const rejection = git.squashRef(repo.id, sourceRef.name, targetRef.name);
 
@@ -914,18 +852,7 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws ConflictError when sourceRef changed concurrently to the repository active headRef before write transaction', async () => {
-			const root = makeCommit({ id: makeCommitId(1), parentId: null });
-			const head = makeCommit({ id: makeCommitId(2), parentId: root.id });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all([root, head].map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
+			const { repo, targetRef, sourceRef } = await seedBranchedRepo();
 
 			const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
 			const digestSpy = vi
@@ -953,19 +880,9 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws ConflictError when refs change concurrently before write transaction', async () => {
-			const root = makeCommit({ id: makeCommitId(1), parentId: null });
-			const head = makeCommit({ id: makeCommitId(2), parentId: root.id });
+			const { repo, targetRef, sourceRef, head } = await seedBranchedRepo();
 			const newer = makeCommit({ id: makeCommitId(3), parentId: head.id });
-			const [repo, targetRef] = await seedRepoAndRef(db, {
-				commitId: root.id
-			});
-			const sourceRef = makeRef({
-				repoId: repo.id,
-				name: makeRefName(1),
-				commitId: head.id
-			});
-			await Promise.all([root, head, newer].map((c) => db.add(DbStore.Commits, c)));
-			await db.add(DbStore.Refs, sourceRef);
+			await db.add(DbStore.Commits, newer);
 
 			const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
 			const digestSpy = vi
