@@ -12,7 +12,14 @@ import {
 } from '#lib/data';
 import { DbStore, withTransaction, type Database, type Transaction } from '#lib/db';
 import { ConflictError, NotFoundError, summarizeIssues, ValidationError } from '#lib/error';
-import { RefNameSchema, type CommitId, type Ref, type RefName, type RepoId } from '#lib/model';
+import {
+	nowTimestamp,
+	RefNameSchema,
+	type CommitId,
+	type Ref,
+	type RefName,
+	type RepoId
+} from '#lib/model';
 
 import { prepareCommit } from './prepare';
 
@@ -268,7 +275,7 @@ export class RefService {
 			parentId: targetCommitId,
 			treeId: sourceCommit.treeId,
 			message: sourceCommit.message,
-			createdAt: Date.now()
+			createdAt: nowTimestamp()
 		});
 
 		return withTransaction(

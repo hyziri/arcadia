@@ -9,7 +9,9 @@ export {
 	MAX_OBJECT_SIZE_BYTES,
 	MAX_BLOB_SIZE_BYTES,
 	MAX_TREE_ENTRIES,
+	MAX_TIMESTAMP_MS,
 	TimestampSchema,
+	nowTimestamp,
 	RepoSchema,
 	RefSchema,
 	CommitSchema,
@@ -20,6 +22,7 @@ export {
 	GitBlobSchema
 } from './git';
 export type {
+	Timestamp,
 	Repo,
 	Ref,
 	Commit,

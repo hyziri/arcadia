@@ -11,6 +11,7 @@ import {
 	createTestDb,
 	DEFAULT_REF_NAME,
 	DEFAULT_REPO_ID,
+	DEFAULT_TIMESTAMP,
 	makeCommit,
 	makeCommitId,
 	makeRef,
@@ -133,7 +134,7 @@ describe('GitService (repo)', () => {
 	describe('forkRepo', () => {
 		it('forks a repository with a single ref pointing to null', async () => {
 			const [sourceRepo, sourceRef] = await seedRepoAndRef(db, {
-				repoOverrides: { createdAt: 1000, updatedAt: 1000 }
+				repoOverrides: { createdAt: DEFAULT_TIMESTAMP, updatedAt: DEFAULT_TIMESTAMP }
 			});
 
 			const before = Date.now();
@@ -306,7 +307,11 @@ describe('GitService (repo)', () => {
 			const targetRefName = makeRefName(1);
 			const [initial] = await seedRepoAndRef(db, {
 				refName: targetRefName,
-				repoOverrides: { headRef: DEFAULT_REF_NAME, createdAt: 1000, updatedAt: 1000 }
+				repoOverrides: {
+					headRef: DEFAULT_REF_NAME,
+					createdAt: DEFAULT_TIMESTAMP,
+					updatedAt: DEFAULT_TIMESTAMP
+				}
 			});
 
 			const before = Date.now();
@@ -325,7 +330,11 @@ describe('GitService (repo)', () => {
 			const targetRefName = makeRefName(1);
 			const [initial] = await seedRepoAndRef(db, {
 				refName: targetRefName,
-				repoOverrides: { headRef: DEFAULT_REF_NAME, createdAt: 1000, updatedAt: 1000 }
+				repoOverrides: {
+					headRef: DEFAULT_REF_NAME,
+					createdAt: DEFAULT_TIMESTAMP,
+					updatedAt: DEFAULT_TIMESTAMP
+				}
 			});
 
 			await expect(
