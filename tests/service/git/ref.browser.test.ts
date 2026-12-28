@@ -110,15 +110,19 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws NotFoundError when the target repository does not exist', async () => {
-			await expect(git.createRef(DEFAULT_REPO_ID, makeRefName(1))).rejects.toThrow(
-				NotFoundError
-			);
+			const rejection = git.createRef(DEFAULT_REPO_ID, makeRefName(1));
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Repo .* not found/);
 		});
 
 		it('throws ConflictError when a ref with the same name already exists in the repository', async () => {
 			const [repo, existingRef] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
 
-			await expect(git.createRef(repo.id, existingRef.name)).rejects.toThrow(ConflictError);
+			const rejection = git.createRef(repo.id, existingRef.name);
+
+			await expect(rejection).rejects.toThrow(ConflictError);
+			await expect(rejection).rejects.toThrow(/Ref .* already exists in repo/);
 			await expect(db.get(DbStore.Refs, [repo.id, existingRef.name])).resolves.toEqual(
 				existingRef
 			);
@@ -127,15 +131,19 @@ describe('GitService (ref)', () => {
 		it('throws NotFoundError when the source ref does not exist', async () => {
 			const [repo] = await seedRepoAndRef(db, { commitId: DEFAULT_COMMIT_ID });
 
-			await expect(git.createRef(repo.id, makeRefName(1), makeRefName(2))).rejects.toThrow(
-				NotFoundError
-			);
+			const rejection = git.createRef(repo.id, makeRefName(1), makeRefName(2));
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Source ref .* not found in repo/);
 		});
 
 		it('throws ConflictError when the source ref has no commit history', async () => {
 			const [repo] = await seedRepoAndRef(db, { commitId: null });
 
-			await expect(git.createRef(repo.id, makeRefName(1))).rejects.toThrow(ConflictError);
+			const rejection = git.createRef(repo.id, makeRefName(1));
+
+			await expect(rejection).rejects.toThrow(ConflictError);
+			await expect(rejection).rejects.toThrow(/with no commit history/);
 		});
 	});
 
@@ -283,9 +291,10 @@ describe('GitService (ref)', () => {
 		it('throws NotFoundError when the target commit does not exist', async () => {
 			const [repo, ref] = await seedRepoAndRef(db);
 
-			await expect(git.setHeadCommit(repo.id, ref.name, DEFAULT_COMMIT_ID)).rejects.toThrow(
-				NotFoundError
-			);
+			const rejection = git.setHeadCommit(repo.id, ref.name, DEFAULT_COMMIT_ID);
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Commit .* not found/);
 		});
 
 		it('throws NotFoundError when the ref does not exist', async () => {
@@ -293,9 +302,10 @@ describe('GitService (ref)', () => {
 			const [repo] = await seedRepoAndRef(db);
 			await db.add(DbStore.Commits, targetCommit);
 
-			await expect(
-				git.setHeadCommit(repo.id, makeRefName(1), targetCommit.id)
-			).rejects.toThrow(NotFoundError);
+			const rejection = git.setHeadCommit(repo.id, makeRefName(1), targetCommit.id);
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Ref .* not found in repo/);
 		});
 
 		it('throws ConflictError when the ref has no commit history', async () => {
@@ -303,8 +313,11 @@ describe('GitService (ref)', () => {
 			const [repo, ref] = await seedRepoAndRef(db);
 			await db.add(DbStore.Commits, targetCommit);
 
-			await expect(git.setHeadCommit(repo.id, ref.name, targetCommit.id)).rejects.toThrow(
-				ConflictError
+			const rejection = git.setHeadCommit(repo.id, ref.name, targetCommit.id);
+
+			await expect(rejection).rejects.toThrow(ConflictError);
+			await expect(rejection).rejects.toThrow(
+				/Cannot change head commit for ref .* with no commit history/
 			);
 			await expect(db.get(DbStore.Refs, [repo.id, ref.name])).resolves.toEqual(ref);
 		});
@@ -317,8 +330,11 @@ describe('GitService (ref)', () => {
 			});
 			await Promise.all([head, unrelated].map((c) => db.add(DbStore.Commits, c)));
 
-			await expect(git.setHeadCommit(repo.id, ref.name, unrelated.id)).rejects.toThrow(
-				ConflictError
+			const rejection = git.setHeadCommit(repo.id, ref.name, unrelated.id);
+
+			await expect(rejection).rejects.toThrow(ConflictError);
+			await expect(rejection).rejects.toThrow(
+				/is not an ancestor of the current head commit/
 			);
 			await expect(db.get(DbStore.Refs, [repo.id, ref.name])).resolves.toEqual(ref);
 		});
@@ -364,15 +380,19 @@ describe('GitService (ref)', () => {
 		});
 
 		it('throws NotFoundError when the repository does not exist', async () => {
-			await expect(git.deleteRef(DEFAULT_REPO_ID, makeRefName(1))).rejects.toThrow(
-				NotFoundError
-			);
+			const rejection = git.deleteRef(DEFAULT_REPO_ID, makeRefName(1));
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Repo .* not found/);
 		});
 
 		it('throws NotFoundError when the target ref does not exist', async () => {
 			const [repo] = await seedRepoAndRef(db);
 
-			await expect(git.deleteRef(repo.id, makeRefName(1))).rejects.toThrow(NotFoundError);
+			const rejection = git.deleteRef(repo.id, makeRefName(1));
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Ref .* not found in repo/);
 		});
 
 		it('throws ConflictError when attempting to delete the repository active headRef', async () => {

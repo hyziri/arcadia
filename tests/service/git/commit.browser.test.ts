@@ -384,9 +384,10 @@ describe('GitService (commit)', () => {
 				blobs: base.blobs
 			};
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/must be created with `prepareCommit\(\)`/);
 		});
 
 		it('throws ValidationError when an input object was not produced by prepare helpers', async () => {
@@ -399,9 +400,10 @@ describe('GitService (commit)', () => {
 				blobs: base.blobs
 			};
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/must be created with `prepareCommit\(\)`/);
 		});
 
 		it('throws ValidationError when an input blob was not produced by prepare helpers', async () => {
@@ -419,18 +421,20 @@ describe('GitService (commit)', () => {
 				blobs: [blob as CommitInput['blobs'][number]]
 			};
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/must be created with `prepareCommit\(\)`/);
 		});
 
 		it('throws NotFoundError when the target ref does not exist', async () => {
 			await db.add(DbStore.Repos, makeRepo());
 			const input = await prepareCommit(makeCommitInput({ parentId: null }));
 
-			await expect(git.createCommit(DEFAULT_REPO_ID, makeRefName(99), input)).rejects.toThrow(
-				NotFoundError
-			);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, makeRefName(99), input);
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Ref .* does not exist in repo/);
 		});
 
 		it.each([
@@ -469,9 +473,10 @@ describe('GitService (commit)', () => {
 				[preppedJson]
 			);
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/Object .* is not a tree/);
 		});
 
 		it('throws NotFoundError when commit.treeId does not exist in input.objects or database', async () => {
@@ -480,9 +485,10 @@ describe('GitService (commit)', () => {
 				makeCommitInput({ parentId: null, treeId: makeObjectId(404) })
 			);
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(NotFoundError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Tree object .* does not exist in database/);
 		});
 
 		it('throws ValidationError when commit.treeId in database resolves to a non-tree object', async () => {
@@ -491,9 +497,10 @@ describe('GitService (commit)', () => {
 			await db.add(DbStore.Objects, json);
 			const input = await prepareCommit(makeCommitInput({ parentId: null, treeId: json.id }));
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(/Object .* is not a tree/);
 		});
 
 		it('throws NotFoundError when a referenced child object does not exist in input or database', async () => {
@@ -508,9 +515,10 @@ describe('GitService (commit)', () => {
 				[preppedTree]
 			);
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(NotFoundError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
+
+			await expect(rejection).rejects.toThrow(NotFoundError);
+			await expect(rejection).rejects.toThrow(/Object .* does not exist/);
 		});
 
 		it('throws NotFoundError at the first BFS level with a missing referenced blob in input or database', async () => {
@@ -552,9 +560,12 @@ describe('GitService (commit)', () => {
 				[rootTree, orphanJson]
 			);
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(
+				/Object .* in CommitInput is unreachable from tree/
+			);
 		});
 
 		it('throws ValidationError when input.blobs contains a blob unreachable from commit.treeId', async () => {
@@ -569,9 +580,12 @@ describe('GitService (commit)', () => {
 				[orphanBlob]
 			);
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(ValidationError);
+			const rejection = git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
+
+			await expect(rejection).rejects.toThrow(ValidationError);
+			await expect(rejection).rejects.toThrow(
+				/Blob .* in CommitInput is unreachable from tree/
+			);
 		});
 	});
 
