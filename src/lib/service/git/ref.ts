@@ -47,7 +47,7 @@ export class RefService {
 			transaction ?? null,
 			async (tx) => {
 				const repo = await this.repos.get(repoId, tx);
-				if (!repo) {
+				if (repo === null) {
 					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
@@ -60,7 +60,7 @@ export class RefService {
 
 				const baseRefName = sourceRefName ?? repo.headRef;
 				const baseRef = await this.refs.get(repoId, baseRefName, tx);
-				if (!baseRef) {
+				if (baseRef === null) {
 					throw new NotFoundError(
 						`Source ref (${baseRefName}) not found in repo (${repoId})`
 					);
@@ -93,12 +93,12 @@ export class RefService {
 			transaction ?? null,
 			async (tx) => {
 				const commit = await this.commits.get(commitId, tx);
-				if (!commit) {
+				if (commit === null) {
 					throw new NotFoundError(`Commit (${commitId}) not found`);
 				}
 
 				const ref = await this.refs.get(repoId, refName, tx);
-				if (!ref) {
+				if (ref === null) {
 					throw new NotFoundError(`Ref (${refName}) not found in repo (${repoId})`);
 				}
 
@@ -328,12 +328,12 @@ export class RefService {
 			transaction ?? null,
 			async (tx) => {
 				const repo = await this.repos.get(repoId, tx);
-				if (!repo) {
+				if (repo === null) {
 					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
 				const ref = await this.refs.get(repoId, refName, tx);
-				if (!ref) {
+				if (ref === null) {
 					throw new NotFoundError(`Ref (${refName}) not found in repo (${repoId})`);
 				}
 

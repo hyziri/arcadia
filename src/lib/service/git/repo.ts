@@ -64,7 +64,7 @@ export class RepoService {
 			transaction ?? null,
 			async (tx) => {
 				const repo = await this.repos.get(repoId, tx);
-				if (!repo) {
+				if (repo === null) {
 					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
@@ -116,7 +116,7 @@ export class RepoService {
 			transaction ?? null,
 			async (tx) => {
 				const ref = await this.refs.get(repoId, refName, tx);
-				if (!ref) {
+				if (ref === null) {
 					throw new NotFoundError(`Ref (${refName}) not found in repo (${repoId})`);
 				}
 
@@ -138,7 +138,7 @@ export class RepoService {
 			transaction ?? null,
 			async (tx) => {
 				const repo = await this.repos.get(repoId, tx);
-				if (!repo) {
+				if (repo === null) {
 					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 

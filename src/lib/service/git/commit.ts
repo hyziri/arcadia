@@ -72,7 +72,7 @@ export class CommitService {
 			transaction ?? null,
 			async (tx) => {
 				const ref = await this.refs.get(repoId, refName, tx);
-				if (!ref) {
+				if (ref === null) {
 					throw new NotFoundError(`Ref (${refName}) does not exist in repo (${repoId})`);
 				}
 
@@ -129,7 +129,7 @@ export class CommitService {
 			frontier = [inputRootTree];
 		} else {
 			const dbRootTree = await this.objects.get(treeId, transaction);
-			if (!dbRootTree) {
+			if (dbRootTree === null) {
 				throw new NotFoundError(`Tree object (${treeId}) does not exist in database`);
 			}
 			if (dbRootTree.type !== 'tree') {
