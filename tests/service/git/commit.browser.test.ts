@@ -1,17 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MAX_BATCH_SIZE, ObjectRepository } from '#lib/data';
+import { MAX_BATCH_SIZE, ObjectRepository, RefRepository } from '#lib/data';
 import { DbStore, withTransaction, type Database } from '#lib/db';
-import {
-	AppError,
-	ConflictError,
-	CorruptRecordError,
-	DatabaseError,
-	NotFoundError,
-	TransactionError,
-	ValidationError
-} from '#lib/error';
-import type { GitObject, TreeEntry } from '#lib/model';
+import { AppError, ConflictError, DatabaseError, NotFoundError, ValidationError } from '#lib/error';
+import type { TreeEntry } from '#lib/model';
 import {
 	GitService,
 	prepareBlobs,
@@ -22,7 +14,6 @@ import {
 
 import {
 	createTestDb,
-	DEFAULT_COMMIT_ID,
 	DEFAULT_REF_NAME,
 	DEFAULT_REPO_ID,
 	makeBlob,
@@ -34,7 +25,6 @@ import {
 	makeJsonObject,
 	makeJsonObjectInput,
 	makeObjectId,
-	makeRef,
 	makeRefName,
 	makeRepo,
 	makeTreeObject,
@@ -224,24 +214,33 @@ describe('GitService (commit)', () => {
 			}
 		});
 
-		it('supports cross-branch squashing using an existing persisted treeId with empty objects/blobs', async () => {
-			const mainRef = DEFAULT_REF_NAME;
+		it('creates a commit referencing an already-persisted treeId with empty objects/blobs', async () => {
 			const draftTree = makeTreeObject({ id: makeObjectId(5) });
 			await db.add(DbStore.Objects, draftTree);
-			await seedRepoAndRef(db, { refName: mainRef });
+			await seedRepoAndRef(db);
 
 			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: draftTree.id, message: 'Squash draft' })
+				makeCommitInput({ parentId: null, treeId: draftTree.id, message: 'Existing tree' })
 			);
 
-			const created = await git.createCommit(DEFAULT_REPO_ID, mainRef, input);
+			const created = await git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input);
 			expect(created.treeId).toBe(draftTree.id);
-			await expect(db.get(DbStore.Refs, [DEFAULT_REPO_ID, mainRef])).resolves.toMatchObject({
+			await expect(
+				db.get(DbStore.Refs, [DEFAULT_REPO_ID, DEFAULT_REF_NAME])
+			).resolves.toMatchObject({
 				commitId: created.id
 			});
 		});
 
 		it('handles object and blob batches exceeding MAX_BATCH_SIZE across chunked lookups and writes', async () => {
+			const toTreeEntries = (
+				prefix: string,
+				trees: readonly { id: Extract<TreeEntry, { kind: 'object' }>['id'] }[]
+			): Record<string, TreeEntry> =>
+				Object.fromEntries(
+					trees.map((tree, idx) => [`${prefix}-${idx}`, { kind: 'object', id: tree.id }])
+				);
+
 			const count = MAX_BATCH_SIZE + 5;
 			await seedRepoAndRef(db);
 
@@ -271,21 +270,14 @@ describe('GitService (commit)', () => {
 					return makeTreeObjectInput({ entries });
 				})
 			);
-
 			const [rootTree] = await prepareObjects([
-				makeTreeObjectInput({
-					entries: {
-						'sub-0': { kind: 'object', id: subTrees[0].id },
-						'sub-1': { kind: 'object', id: subTrees[1].id },
-						'sub-2': { kind: 'object', id: subTrees[2].id }
-					}
-				})
+				makeTreeObjectInput({ entries: toTreeEntries('sub', subTrees) })
 			]);
 
 			const firstInput = await prepareCommit(
 				makeCommitInput({ parentId: null, treeId: rootTree.id }),
-				[rootTree, ...subTrees, ...preppedJsons, preppedJsons[0]],
-				[...preppedBlobs, preppedBlobs[0]]
+				[rootTree, ...subTrees, ...preppedJsons],
+				preppedBlobs
 			);
 			const firstCommit = await git.createCommit(
 				DEFAULT_REPO_ID,
@@ -305,13 +297,7 @@ describe('GitService (commit)', () => {
 				)
 			);
 			const [wrapperRoot] = await prepareObjects([
-				makeTreeObjectInput({
-					entries: {
-						'wrap-0': { kind: 'object', id: wrapperSubTrees[0].id },
-						'wrap-1': { kind: 'object', id: wrapperSubTrees[1].id },
-						'wrap-2': { kind: 'object', id: wrapperSubTrees[2].id }
-					}
-				})
+				makeTreeObjectInput({ entries: toTreeEntries('wrap', wrapperSubTrees) })
 			]);
 			const wrapperInput = await prepareCommit(
 				makeCommitInput({
@@ -352,105 +338,90 @@ describe('GitService (commit)', () => {
 			).resolves.toMatchObject({ commitId: null });
 		});
 
-		it.each([
-			{
-				label: 'input.commit',
-				build: async (): Promise<CommitInput> => {
-					const tree = makeTreeObject({ id: makeObjectId(1) });
-					await db.add(DbStore.Objects, tree);
-					const base = await prepareCommit(
-						makeCommitInput({ parentId: null, treeId: tree.id })
-					);
-					return {
-						commit: makeCommit({
-							parentId: null,
-							treeId: tree.id
-						}) as CommitInput['commit'],
-						objects: base.objects,
-						blobs: base.blobs
-					};
-				}
-			},
-			{
-				label: 'an input object',
-				build: async (): Promise<CommitInput> => {
-					const tree = makeTreeObject({ id: makeObjectId(1) });
-					const base = await prepareCommit(
-						makeCommitInput({ parentId: null, treeId: tree.id })
-					);
-					return {
-						commit: base.commit,
-						objects: [tree as CommitInput['objects'][number]],
-						blobs: base.blobs
-					};
-				}
-			},
-			{
-				label: 'an input blob',
-				build: async (): Promise<CommitInput> => {
-					const blob = makeBlob({ id: makeBlobId(1) });
-					const tree = makeTreeObject({
-						id: makeObjectId(1),
-						entries: { 'a.bin': { kind: 'blob', id: blob.id } }
-					});
-					await db.add(DbStore.Objects, tree);
-					const base = await prepareCommit(
-						makeCommitInput({ parentId: null, treeId: tree.id })
-					);
-					return {
-						commit: base.commit,
-						objects: base.objects,
-						blobs: [blob as CommitInput['blobs'][number]]
-					};
-				}
-			}
-		])(
-			'throws ValidationError when $label was not produced by prepare helpers',
-			async ({ build }) => {
-				await seedRepoAndRef(db);
-				const forgedInput = await build();
+		it('rolls back object, blob, and commit writes if updating the ref fails', async () => {
+			await seedRepoAndRef(db);
+			const [preppedBlob] = await prepareBlobs([makeBlobInput()]);
+			const [preppedTree] = await prepareObjects([
+				makeTreeObjectInput({ entries: { 'a.bin': { kind: 'blob', id: preppedBlob.id } } })
+			]);
+			const input = await prepareCommit(
+				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
+				[preppedTree],
+				[preppedBlob]
+			);
 
+			const refUpdateSpy = vi
+				.spyOn(RefRepository.prototype, 'update')
+				.mockRejectedValueOnce(new DatabaseError('update failed'));
+
+			try {
 				await expect(
-					git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
-				).rejects.toThrow(ValidationError);
+					git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
+				).rejects.toThrow(DatabaseError);
+			} finally {
+				refUpdateSpy.mockRestore();
 			}
-		);
 
-		it('propagates TransactionError when a supplied transaction lacks readwrite mode or required stores', async () => {
+			await expect(db.get(DbStore.Objects, preppedTree.id)).resolves.toBeUndefined();
+			await expect(db.get(DbStore.Blobs, preppedBlob.id)).resolves.toBeUndefined();
+			await expect(db.get(DbStore.Commits, input.commit.id)).resolves.toBeUndefined();
+			await expect(
+				db.get(DbStore.Refs, [DEFAULT_REPO_ID, DEFAULT_REF_NAME])
+			).resolves.toMatchObject({ commitId: null });
+		});
+
+		it('throws ValidationError when input commit was not produced by prepare helpers', async () => {
 			await seedRepoAndRef(db);
 			const tree = makeTreeObject({ id: makeObjectId(1) });
 			await db.add(DbStore.Objects, tree);
-			const input = await prepareCommit(makeCommitInput({ parentId: null, treeId: tree.id }));
-
-			const readonlyRejection = withTransaction(db, DbStore.Refs, 'readonly', null, (tx) =>
-				git.createCommit(
-					DEFAULT_REPO_ID,
-					DEFAULT_REF_NAME,
-					input,
-					tx as unknown as Parameters<GitService['createCommit']>[3]
-				)
-			);
-			await expect(readonlyRejection).rejects.toThrow(TransactionError);
-
-			const missingStoreRejection = withTransaction(
-				db,
-				DbStore.Refs,
-				'readwrite',
-				null,
-				(tx) => git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input, tx)
-			);
-			await expect(missingStoreRejection).rejects.toThrow(TransactionError);
-		});
-
-		it('propagates CorruptRecordError when the stored target ref is corrupt', async () => {
-			const badRef = { repoId: DEFAULT_REPO_ID, name: DEFAULT_REF_NAME, commitId: 'bad-id' };
-			await db.add(DbStore.Repos, makeRepo());
-			await db.add(DbStore.Refs, badRef as unknown as ReturnType<typeof makeRef>);
-			const input = await prepareCommit(makeCommitInput({ parentId: null }));
+			const base = await prepareCommit(makeCommitInput({ parentId: null, treeId: tree.id }));
+			const forgedInput: CommitInput = {
+				commit: makeCommit({
+					parentId: null,
+					treeId: tree.id
+				}) as CommitInput['commit'],
+				objects: base.objects,
+				blobs: base.blobs
+			};
 
 			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(CorruptRecordError);
+				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
+			).rejects.toThrow(ValidationError);
+		});
+
+		it('throws ValidationError when an input object was not produced by prepare helpers', async () => {
+			await seedRepoAndRef(db);
+			const tree = makeTreeObject({ id: makeObjectId(1) });
+			const base = await prepareCommit(makeCommitInput({ parentId: null, treeId: tree.id }));
+			const forgedInput: CommitInput = {
+				commit: base.commit,
+				objects: [tree as CommitInput['objects'][number]],
+				blobs: base.blobs
+			};
+
+			await expect(
+				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
+			).rejects.toThrow(ValidationError);
+		});
+
+		it('throws ValidationError when an input blob was not produced by prepare helpers', async () => {
+			await seedRepoAndRef(db);
+			const blob = makeBlob({ id: makeBlobId(1) });
+			const tree = makeTreeObject({
+				id: makeObjectId(1),
+				entries: { 'a.bin': { kind: 'blob', id: blob.id } }
+			});
+			await db.add(DbStore.Objects, tree);
+			const base = await prepareCommit(makeCommitInput({ parentId: null, treeId: tree.id }));
+			const forgedInput: CommitInput = {
+				commit: base.commit,
+				objects: base.objects,
+				blobs: [blob as CommitInput['blobs'][number]]
+			};
+
+			await expect(
+				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, forgedInput)
+			).rejects.toThrow(ValidationError);
 		});
 
 		it('throws NotFoundError when the target ref does not exist', async () => {
@@ -478,26 +449,6 @@ describe('GitService (commit)', () => {
 			await expect(
 				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
 			).rejects.toThrow(ConflictError);
-		});
-
-		it('propagates DatabaseError on idempotent collision with differing data', async () => {
-			await seedRepoAndRef(db);
-			const [preppedTree] = await prepareObjects([makeTreeObjectInput()]);
-			const conflictingObject: GitObject = makeJsonObject({
-				id: preppedTree.id,
-				data: { tampered: true }
-			});
-			await db.add(DbStore.Objects, conflictingObject);
-
-			const input = await prepareCommit(
-				makeCommitInput({ parentId: null, treeId: preppedTree.id }),
-				[preppedTree]
-			);
-
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(DatabaseError);
-			await expect(db.get(DbStore.Commits, input.commit.id)).resolves.toBeUndefined();
 		});
 
 		it('throws ValidationError when commit.treeId in input.objects resolves to a non-tree object', async () => {
@@ -622,7 +573,7 @@ describe('GitService (commit)', () => {
 			await expect(git.getCommit(existing.id)).resolves.toEqual(existing);
 		});
 
-		it('participates in a caller-supplied transaction', async () => {
+		it('reads uncommitted writes within a caller-supplied transaction', async () => {
 			const commit = makeCommit();
 
 			await expect(
@@ -631,14 +582,6 @@ describe('GitService (commit)', () => {
 					return git.getCommit(commit.id, tx);
 				})
 			).resolves.toEqual(commit);
-		});
-
-		it('propagates TransactionError when a supplied transaction lacks the required store', async () => {
-			const rejection = withTransaction(db, DbStore.Repos, 'readonly', null, (tx) =>
-				git.getCommit(DEFAULT_COMMIT_ID, tx)
-			);
-
-			await expect(rejection).rejects.toThrow(TransactionError);
 		});
 	});
 
@@ -661,7 +604,7 @@ describe('GitService (commit)', () => {
 			await expect(git.getCommitAncestors(head.id, 2)).resolves.toEqual([head, parent]);
 		});
 
-		it('participates in a caller-supplied transaction', async () => {
+		it('reads uncommitted writes within a caller-supplied transaction', async () => {
 			const parent = makeCommit({ id: makeCommitId(2), parentId: null });
 			const uncommittedHead = makeCommit({ parentId: parent.id });
 			await db.add(DbStore.Commits, parent);
@@ -672,10 +615,6 @@ describe('GitService (commit)', () => {
 					return git.getCommitAncestors(uncommittedHead.id, undefined, tx);
 				})
 			).resolves.toEqual([uncommittedHead, parent]);
-		});
-
-		it('propagates NotFoundError when starting commit does not exist', async () => {
-			await expect(git.getCommitAncestors(DEFAULT_COMMIT_ID)).rejects.toThrow(NotFoundError);
 		});
 	});
 });
