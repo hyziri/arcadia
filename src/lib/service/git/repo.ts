@@ -56,16 +56,16 @@ export class RepoService {
 	}
 
 	/** Forks an existing repository by copying its refs to a new repository. */
-	async forkRepo(id: RepoId, transaction?: Transaction<'readwrite'>): Promise<Repo> {
+	async forkRepo(repoId: RepoId, transaction?: Transaction<'readwrite'>): Promise<Repo> {
 		return withTransaction(
 			this.db,
 			[DbStore.Refs, DbStore.Repos],
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const repo = await this.repos.get(id, tx);
+				const repo = await this.repos.get(repoId, tx);
 				if (!repo) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
 				const now = Date.now();
@@ -82,7 +82,7 @@ export class RepoService {
 				let afterCursor: AfterCursor<RefName> | null | undefined = undefined;
 				while (afterCursor !== null) {
 					const refPage = await this.refs.getPaginated(
-						id,
+						repoId,
 						afterCursor,
 						MAX_REF_LIMIT,
 						tx
@@ -105,7 +105,7 @@ export class RepoService {
 
 	/** Updates a repository's active `headRef` to point to an existing ref. */
 	async setHeadRef(
-		id: RepoId,
+		repoId: RepoId,
 		refName: RefName,
 		transaction?: Transaction<'readwrite'>
 	): Promise<Repo> {
@@ -115,46 +115,50 @@ export class RepoService {
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const ref = await this.refs.get(id, refName, tx);
+				const ref = await this.refs.get(repoId, refName, tx);
 				if (!ref) {
-					throw new NotFoundError(`Ref (${refName}) not found in repo (${id})`);
+					throw new NotFoundError(`Ref (${refName}) not found in repo (${repoId})`);
 				}
 
-				return await this.repos.update(id, { headRef: refName, updatedAt: Date.now() }, tx);
+				return await this.repos.update(
+					repoId,
+					{ headRef: refName, updatedAt: Date.now() },
+					tx
+				);
 			}
 		);
 	}
 
 	/** Deletes a repository and all of its associated refs. */
-	async deleteRepo(id: RepoId, transaction?: Transaction<'readwrite'>): Promise<void> {
+	async deleteRepo(repoId: RepoId, transaction?: Transaction<'readwrite'>): Promise<void> {
 		return withTransaction(
 			this.db,
 			[DbStore.Refs, DbStore.Repos],
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const repo = await this.repos.get(id, tx);
+				const repo = await this.repos.get(repoId, tx);
 				if (!repo) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
 				let afterCursor: AfterCursor<RefName> | null | undefined = undefined;
 				while (afterCursor !== null) {
 					const refPage = await this.refs.getPaginated(
-						id,
+						repoId,
 						afterCursor,
 						MAX_REF_LIMIT,
 						tx
 					);
 					await Promise.all(
-						refPage.entries.map((ref) => this.refs.delete(id, ref.name, tx))
+						refPage.entries.map((ref) => this.refs.delete(repoId, ref.name, tx))
 					);
 
 					// TODO: Build a Set of HEAD commit IDs to flag for garbage collection
 
 					afterCursor = refPage.afterCursor;
 				}
-				await this.repos.delete(id, tx);
+				await this.repos.delete(repoId, tx);
 			}
 		);
 

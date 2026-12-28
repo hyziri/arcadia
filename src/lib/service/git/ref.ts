@@ -25,11 +25,11 @@ export class RefService {
 		private readonly commits: CommitRepository
 	) {}
 
-	/** Creates a new branch ref pointing to `sourceRef` (or the repository's active `headRef`). */
+	/** Creates a new branch ref pointing to `sourceRefName` (or the repository's active `headRef`). */
 	async createRef(
-		id: RepoId,
+		repoId: RepoId,
 		refName: string,
-		sourceRef?: RefName,
+		sourceRefName?: RefName,
 		transaction?: Transaction<'readwrite'>
 	): Promise<Ref> {
 		const refNameResult = v.safeParse(RefNameSchema, refName);
@@ -46,31 +46,33 @@ export class RefService {
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const repo = await this.repos.get(id, tx);
+				const repo = await this.repos.get(repoId, tx);
 				if (!repo) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
-				const existingRef = await this.refs.get(id, validRefName, tx);
+				const existingRef = await this.refs.get(repoId, validRefName, tx);
 				if (existingRef !== null) {
-					throw new ConflictError(`Ref (${validRefName}) already exists in repo (${id})`);
+					throw new ConflictError(
+						`Ref (${validRefName}) already exists in repo (${repoId})`
+					);
 				}
 
-				const baseRefName = sourceRef ?? repo.headRef;
-				const baseRef = await this.refs.get(id, baseRefName, tx);
+				const baseRefName = sourceRefName ?? repo.headRef;
+				const baseRef = await this.refs.get(repoId, baseRefName, tx);
 				if (!baseRef) {
 					throw new NotFoundError(
-						`Source ref (${baseRefName}) not found in repo (${id})`
+						`Source ref (${baseRefName}) not found in repo (${repoId})`
 					);
 				}
 				if (baseRef.commitId === null) {
 					throw new ConflictError(
-						`Cannot create new ref (${validRefName}) in repo (${id}) from source ref (${baseRefName}) with no commit history`
+						`Cannot create new ref (${validRefName}) in repo (${repoId}) from source ref (${baseRefName}) with no commit history`
 					);
 				}
 
 				return this.refs.create(
-					{ repoId: id, name: validRefName, commitId: baseRef.commitId },
+					{ repoId, name: validRefName, commitId: baseRef.commitId },
 					tx
 				);
 			}
@@ -79,7 +81,7 @@ export class RefService {
 
 	/** Rewinds or updates a ref's `commitId` to an ancestor of its current head commit. */
 	async setHeadCommit(
-		id: RepoId,
+		repoId: RepoId,
 		refName: RefName,
 		commitId: CommitId,
 		transaction?: Transaction<'readwrite'>
@@ -95,15 +97,15 @@ export class RefService {
 					throw new NotFoundError(`Commit (${commitId}) not found`);
 				}
 
-				const ref = await this.refs.get(id, refName, tx);
+				const ref = await this.refs.get(repoId, refName, tx);
 				if (!ref) {
-					throw new NotFoundError(`Ref (${refName}) not found in repo (${id})`);
+					throw new NotFoundError(`Ref (${refName}) not found in repo (${repoId})`);
 				}
 
 				const headCommitId = ref.commitId;
 				if (headCommitId === null) {
 					throw new ConflictError(
-						`Cannot change head commit for ref (${refName}) in repo (${id}) with no commit history`
+						`Cannot change head commit for ref (${refName}) in repo (${repoId}) with no commit history`
 					);
 				}
 				if (commitId === headCommitId) return ref;
@@ -115,7 +117,7 @@ export class RefService {
 					);
 				}
 
-				return this.refs.update(id, refName, commitId, tx);
+				return this.refs.update(repoId, refName, commitId, tx);
 
 				// TODO: Queue previous ref head commitId for garbage collection
 			}
@@ -124,7 +126,7 @@ export class RefService {
 
 	/** Fast-forwards `targetRefName` to the head commit of `sourceRefName`. */
 	async mergeRef(
-		id: RepoId,
+		repoId: RepoId,
 		sourceRefName: RefName,
 		targetRefName: RefName,
 		transaction?: Transaction<'readwrite'>
@@ -135,36 +137,36 @@ export class RefService {
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const repo = await this.repos.get(id, tx);
+				const repo = await this.repos.get(repoId, tx);
 				if (repo === null) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
 				if (sourceRefName === targetRefName) {
 					throw new ConflictError(`Cannot merge ref (${sourceRefName}) into itself`);
 				}
 
-				const sourceRef = await this.refs.get(id, sourceRefName, tx);
+				const sourceRef = await this.refs.get(repoId, sourceRefName, tx);
 				if (sourceRef === null) {
 					throw new NotFoundError(
-						`Source ref (${sourceRefName}) not found in repo (${id})`
+						`Source ref (${sourceRefName}) not found in repo (${repoId})`
 					);
 				}
 				if (sourceRef.commitId === null) {
 					throw new ConflictError(
-						`Cannot merge from source ref (${sourceRefName}) in repo (${id}) with no commit history`
+						`Cannot merge from source ref (${sourceRefName}) in repo (${repoId}) with no commit history`
 					);
 				}
 
-				const targetRef = await this.refs.get(id, targetRefName, tx);
+				const targetRef = await this.refs.get(repoId, targetRefName, tx);
 				if (targetRef === null) {
 					throw new NotFoundError(
-						`Target ref (${targetRefName}) not found in repo (${id})`
+						`Target ref (${targetRefName}) not found in repo (${repoId})`
 					);
 				}
 				if (targetRef.commitId === null) {
 					throw new ConflictError(
-						`Cannot merge into target ref (${targetRefName}) in repo (${id}) with no commit history`
+						`Cannot merge into target ref (${targetRefName}) in repo (${repoId}) with no commit history`
 					);
 				}
 
@@ -179,17 +181,17 @@ export class RefService {
 				);
 				if (!isAncestor) {
 					throw new ConflictError(
-						`Cannot merge source ref (${sourceRefName}) in repo (${id}) into target ref (${targetRefName}) because target commit (${targetRef.commitId}) is not an ancestor of source commit (${sourceRef.commitId})`
+						`Cannot merge source ref (${sourceRefName}) in repo (${repoId}) into target ref (${targetRefName}) because target commit (${targetRef.commitId}) is not an ancestor of source commit (${sourceRef.commitId})`
 					);
 				}
 
-				return this.refs.update(id, targetRefName, sourceRef.commitId, tx);
+				return this.refs.update(repoId, targetRefName, sourceRef.commitId, tx);
 			}
 		);
 	}
 
 	/** Squashes commits from `sourceRefName` ahead of `targetRefName` into a single new commit on `targetRefName` and deletes `sourceRefName`. */
-	async squashRef(id: RepoId, sourceRefName: RefName, targetRefName: RefName): Promise<Ref> {
+	async squashRef(repoId: RepoId, sourceRefName: RefName, targetRefName: RefName): Promise<Ref> {
 		if (sourceRefName === targetRefName) {
 			throw new ConflictError(`Cannot squash ref (${sourceRefName}) into itself`);
 		}
@@ -200,43 +202,43 @@ export class RefService {
 			'readonly',
 			null,
 			async (tx) => {
-				const repo = await this.repos.get(id, tx);
+				const repo = await this.repos.get(repoId, tx);
 				if (repo === null) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 				if (repo.headRef === sourceRefName) {
 					throw new ConflictError(
-						`Cannot squash source ref (${sourceRefName}) in repo (${id}) because it is the active head ref`
+						`Cannot squash source ref (${sourceRefName}) in repo (${repoId}) because it is the active head ref`
 					);
 				}
 
-				const sourceRef = await this.refs.get(id, sourceRefName, tx);
+				const sourceRef = await this.refs.get(repoId, sourceRefName, tx);
 				if (sourceRef === null) {
 					throw new NotFoundError(
-						`Source ref (${sourceRefName}) not found in repo (${id})`
+						`Source ref (${sourceRefName}) not found in repo (${repoId})`
 					);
 				}
 				if (sourceRef.commitId === null) {
 					throw new ConflictError(
-						`Cannot squash from source ref (${sourceRefName}) in repo (${id}) with no commit history`
+						`Cannot squash from source ref (${sourceRefName}) in repo (${repoId}) with no commit history`
 					);
 				}
 
-				const targetRef = await this.refs.get(id, targetRefName, tx);
+				const targetRef = await this.refs.get(repoId, targetRefName, tx);
 				if (targetRef === null) {
 					throw new NotFoundError(
-						`Target ref (${targetRefName}) not found in repo (${id})`
+						`Target ref (${targetRefName}) not found in repo (${repoId})`
 					);
 				}
 				if (targetRef.commitId === null) {
 					throw new ConflictError(
-						`Cannot squash into target ref (${targetRefName}) in repo (${id}) with no commit history`
+						`Cannot squash into target ref (${targetRefName}) in repo (${repoId}) with no commit history`
 					);
 				}
 
 				if (targetRef.commitId === sourceRef.commitId) {
 					throw new ConflictError(
-						`Cannot squash source ref (${sourceRefName}) in repo (${id}) into target ref (${targetRefName}) because they point to the same commit (${targetRef.commitId})`
+						`Cannot squash source ref (${sourceRefName}) in repo (${repoId}) into target ref (${targetRefName}) because they point to the same commit (${targetRef.commitId})`
 					);
 				}
 
@@ -247,14 +249,14 @@ export class RefService {
 				);
 				if (!isAncestor) {
 					throw new ConflictError(
-						`Cannot squash source ref (${sourceRefName}) in repo (${id}) into target ref (${targetRefName}) because target commit (${targetRef.commitId}) is not an ancestor of source commit (${sourceRef.commitId})`
+						`Cannot squash source ref (${sourceRefName}) in repo (${repoId}) into target ref (${targetRefName}) because target commit (${targetRef.commitId}) is not an ancestor of source commit (${sourceRef.commitId})`
 					);
 				}
 
 				const sourceCommit = await this.commits.get(sourceRef.commitId, tx);
 				if (sourceCommit === null) {
 					throw new NotFoundError(
-						`Source commit (${sourceRef.commitId}) not found in repo (${id})`
+						`Source commit (${sourceRef.commitId}) not found in repo (${repoId})`
 					);
 				}
 
@@ -275,31 +277,36 @@ export class RefService {
 			'readwrite',
 			null,
 			async (tx) => {
-				const currentRepo = await this.repos.get(id, tx);
+				const currentRepo = await this.repos.get(repoId, tx);
 				if (currentRepo === null) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 				if (currentRepo.headRef === sourceRefName) {
 					throw new ConflictError(
-						`Cannot squash source ref (${sourceRefName}) in repo (${id}) because it became the active head ref concurrently`
+						`Cannot squash source ref (${sourceRefName}) in repo (${repoId}) because it became the active head ref concurrently`
 					);
 				}
 
-				const currentSourceRef = await this.refs.get(id, sourceRefName, tx);
-				const currentTargetRef = await this.refs.get(id, targetRefName, tx);
+				const currentSourceRef = await this.refs.get(repoId, sourceRefName, tx);
+				const currentTargetRef = await this.refs.get(repoId, targetRefName, tx);
 				if (
 					currentSourceRef?.commitId !== sourceCommit.id ||
 					currentTargetRef?.commitId !== targetCommitId
 				) {
 					throw new ConflictError(
-						`Refs changed concurrently while squashing (${sourceRefName}) into (${targetRefName}) in repo (${id})`
+						`Refs changed concurrently while squashing (${sourceRefName}) into (${targetRefName}) in repo (${repoId})`
 					);
 				}
 
 				const createdCommit = await this.commits.create(preparedCommit.commit, tx);
-				const updatedRef = await this.refs.update(id, targetRefName, createdCommit.id, tx);
+				const updatedRef = await this.refs.update(
+					repoId,
+					targetRefName,
+					createdCommit.id,
+					tx
+				);
 
-				await this.refs.delete(id, sourceRefName, tx);
+				await this.refs.delete(repoId, sourceRefName, tx);
 
 				// TODO: Queue previous target ref head commitId for garbage collection
 
@@ -310,7 +317,7 @@ export class RefService {
 
 	/** Deletes a non-active branch ref from a repository. */
 	async deleteRef(
-		id: RepoId,
+		repoId: RepoId,
 		refName: RefName,
 		transaction?: Transaction<'readwrite'>
 	): Promise<void> {
@@ -320,23 +327,23 @@ export class RefService {
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const repo = await this.repos.get(id, tx);
+				const repo = await this.repos.get(repoId, tx);
 				if (!repo) {
-					throw new NotFoundError(`Repo (${id}) not found`);
+					throw new NotFoundError(`Repo (${repoId}) not found`);
 				}
 
-				const ref = await this.refs.get(id, refName, tx);
+				const ref = await this.refs.get(repoId, refName, tx);
 				if (!ref) {
-					throw new NotFoundError(`Ref (${refName}) not found in repo (${id})`);
+					throw new NotFoundError(`Ref (${refName}) not found in repo (${repoId})`);
 				}
 
 				if (repo.headRef === refName) {
 					throw new ConflictError(
-						`Cannot delete active head ref (${refName}) in repo (${id})`
+						`Cannot delete active head ref (${refName}) in repo (${repoId})`
 					);
 				}
 
-				await this.refs.delete(id, refName, tx);
+				await this.refs.delete(repoId, refName, tx);
 
 				// TODO: Queue ref HEAD commitId for garbage collection
 			}

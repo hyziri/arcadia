@@ -50,7 +50,7 @@ export class CommitService {
 
 	/** Atomically persists a prepared commit, its new objects/blobs, and advances the target ref. */
 	async createCommit(
-		id: RepoId,
+		repoId: RepoId,
 		refName: RefName,
 		input: CommitInput,
 		transaction?: Transaction<'readwrite'>
@@ -71,9 +71,9 @@ export class CommitService {
 			'readwrite',
 			transaction ?? null,
 			async (tx) => {
-				const ref = await this.refs.get(id, refName, tx);
+				const ref = await this.refs.get(repoId, refName, tx);
 				if (!ref) {
-					throw new NotFoundError(`Ref (${refName}) does not exist in repo (${id})`);
+					throw new NotFoundError(`Ref (${refName}) does not exist in repo (${repoId})`);
 				}
 
 				const parentId = input.commit.parentId;
@@ -98,7 +98,7 @@ export class CommitService {
 				]);
 
 				const createdCommit = await this.commits.create(input.commit, tx);
-				await this.refs.update(id, refName, createdCommit.id, tx);
+				await this.refs.update(repoId, refName, createdCommit.id, tx);
 				return createdCommit;
 			}
 		);
