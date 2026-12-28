@@ -85,14 +85,11 @@ export class CommitService {
 
 				await this.validateCommitGraph(input, tx);
 
-				const uniqueObjects = [...new Map(input.objects.map((o) => [o.id, o])).values()];
-				const uniqueBlobs = [...new Map(input.blobs.map((b) => [b.id, b])).values()];
-
 				await Promise.all([
-					...chunkIds(uniqueObjects, MAX_BATCH_SIZE).map((chunk) =>
+					...chunkIds(input.objects, MAX_BATCH_SIZE).map((chunk) =>
 						this.objects.createMany(chunk, tx)
 					),
-					...chunkIds(uniqueBlobs, MAX_BATCH_SIZE).map((chunk) =>
+					...chunkIds(input.blobs, MAX_BATCH_SIZE).map((chunk) =>
 						this.blobs.createMany(chunk, tx)
 					)
 				]);
