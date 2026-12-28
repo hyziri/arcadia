@@ -91,42 +91,55 @@ export const TreeEntrySchema = v.variant('kind', [
 ]);
 
 /**
+ * Immutable directory-like tree node in the global object store.
+ *
+ * Maps named entries to child {@link TreeEntry} references so commits form a
+ * traversable Merkle graph.
+ */
+export const GitTreeObjectSchema = v.pipe(
+	v.object({
+		type: v.literal('tree'),
+		id: ObjectIdSchema,
+		entries: v.pipe(
+			v.record(
+				v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
+				TreeEntrySchema
+			),
+			v.maxEntries(MAX_TREE_ENTRIES),
+			v.readonly()
+		)
+	}),
+	v.readonly()
+);
+
+/**
+ * Immutable JSON leaf node in the global object store.
+ *
+ * Stores serialized domain data such as character state or chat messages under
+ * its content-addressed SHA-256 ID.
+ */
+export const GitJsonObjectSchema = v.pipe(
+	v.object({
+		type: v.literal('json'),
+		id: ObjectIdSchema,
+		data: v.pipe(
+			v.unknown(),
+			v.check(
+				isWithinObjectSizeLimit,
+				`JSON object data must be JSON-serializable and not exceed ${MAX_OBJECT_SIZE_BYTES} bytes`
+			)
+		)
+	}),
+	v.readonly()
+);
+
+/**
  * Immutable content-addressed node in the global object store.
  *
- * Either a `'tree'` mapping entry names to child objects/blobs, or a `'json'`
- * leaf holding serialized domain data.
+ * Discriminates between {@link GitTreeObjectSchema} directory nodes and
+ * {@link GitJsonObjectSchema} data leaves.
  */
-export const GitObjectSchema = v.variant('type', [
-	v.pipe(
-		v.object({
-			type: v.literal('tree'),
-			id: ObjectIdSchema,
-			entries: v.pipe(
-				v.record(
-					v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
-					TreeEntrySchema
-				),
-				v.maxEntries(MAX_TREE_ENTRIES),
-				v.readonly()
-			)
-		}),
-		v.readonly()
-	),
-	v.pipe(
-		v.object({
-			type: v.literal('json'),
-			id: ObjectIdSchema,
-			data: v.pipe(
-				v.unknown(),
-				v.check(
-					isWithinObjectSizeLimit,
-					`JSON object data must be JSON-serializable and not exceed ${MAX_OBJECT_SIZE_BYTES} bytes`
-				)
-			)
-		}),
-		v.readonly()
-	)
-]);
+export const GitObjectSchema = v.variant('type', [GitTreeObjectSchema, GitJsonObjectSchema]);
 
 /**
  * Immutable content-addressed binary payload in the global blob store.
@@ -137,7 +150,12 @@ export const GitObjectSchema = v.variant('type', [
 export const GitBlobSchema = v.pipe(
 	v.object({
 		id: BlobIdSchema,
-		mimeType: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_METADATA_STRING_LENGTH)),
+		mimeType: v.pipe(
+			v.string(),
+			v.minLength(1),
+			v.maxLength(MAX_METADATA_STRING_LENGTH),
+			v.check((mime) => !mime.includes('\0'), 'MIME type must not contain null bytes')
+		),
 		data: v.pipe(v.instance(Uint8Array), v.maxLength(MAX_BLOB_SIZE_BYTES))
 	}),
 	v.readonly()
@@ -154,6 +172,12 @@ export type Commit = v.InferOutput<typeof CommitSchema>;
 
 /** Child reference entry inside a tree {@link GitObject}. */
 export type TreeEntry = v.InferOutput<typeof TreeEntrySchema>;
+
+/** Immutable tree node in the global object store. */
+export type GitTreeObject = v.InferOutput<typeof GitTreeObjectSchema>;
+
+/** Immutable JSON leaf node in the global object store. */
+export type GitJsonObject = v.InferOutput<typeof GitJsonObjectSchema>;
 
 /** Immutable tree or JSON node in the global object store. */
 export type GitObject = v.InferOutput<typeof GitObjectSchema>;

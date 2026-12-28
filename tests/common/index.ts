@@ -22,11 +22,16 @@ export {
 	makeBlobId,
 	makeRepo,
 	makeRef,
+	makeCommitInput,
 	makeCommit,
+	makeTreeObjectInput,
 	makeTreeObject,
+	makeJsonObjectInput,
 	makeJsonObject,
 	makeObject,
-	makeBlob
+	makeBlobInput,
+	makeBlob,
+	seedRepoAndRef
 } from './git';
 
 export { DEFAULT_TOAST_ID, makeToastInput, makeToast } from './toast';

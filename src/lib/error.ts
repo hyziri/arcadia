@@ -40,6 +40,12 @@ export class ValidationError extends AppError {}
 /** Requested domain record or resource does not exist. */
 export class NotFoundError extends AppError {}
 
+/** Operation conflicts with the current state of a domain resource. */
+export class ConflictError extends AppError {}
+
+/** Web Crypto API unavailability or cryptographic operation failure. */
+export class CryptoError extends AppError {}
+
 /**
  * Redacts raw input values from Valibot issues for safe error causes and logging.
  *
@@ -78,5 +84,7 @@ function errorReason(err: unknown): string | undefined {
 	if (err instanceof DatabaseError) return 'local storage unavailable';
 	if (err instanceof ValidationError) return 'the data is invalid';
 	if (err instanceof NotFoundError) return 'the requested item was not found';
+	if (err instanceof ConflictError) return 'the operation conflicted with current state';
+	if (err instanceof CryptoError) return 'cryptographic operation failed';
 	return undefined;
 }

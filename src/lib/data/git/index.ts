@@ -6,7 +6,7 @@
  */
 
 export { BlobRepository } from './blob';
-export { CommitRepository } from './commit';
-export { RefRepository } from './ref';
+export { CommitRepository, MAX_ANCESTOR_LIMIT } from './commit';
+export { RefRepository, MAX_REF_LIMIT } from './ref';
 export { RepoRepository } from './repo';
 export { ObjectRepository } from './object';

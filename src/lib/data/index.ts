@@ -6,3 +6,4 @@
  */
 
 export * from './git';
+export { MAX_BATCH_SIZE } from './repository';

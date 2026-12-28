@@ -24,8 +24,8 @@ import {
 	ValidationError
 } from '#lib/error';
 
-/** Maximum records that can be retrieved at once. */
-const MAX_BATCH_SIZE = 100;
+/** Maximum records that can be retrieved or created in a single repository batch. */
+export const MAX_BATCH_SIZE = 100;
 
 /**
  * Abstract base class for IndexedDB repositories operating on a single object store.

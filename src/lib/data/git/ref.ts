@@ -24,7 +24,7 @@ import { BaseRepository } from '../repository';
 /** Default limit of refs to be retrieved. */
 const DEFAULT_REF_LIMIT = 25;
 /** Maximum refs that can be retrieved at once. */
-const MAX_REF_LIMIT = 100;
+export const MAX_REF_LIMIT = 100;
 
 /**
  * Repository for reading and persisting {@link Ref} branch pointers in IndexedDB.
@@ -86,10 +86,10 @@ export class RefRepository extends BaseRepository<typeof DbStore.Refs> {
 	 */
 	async getPaginated(
 		repoId: RepoId,
-		cursor?: KeysetCursor,
+		cursor?: KeysetCursor<RefName>,
 		limit = DEFAULT_REF_LIMIT,
 		transaction?: Transaction
-	): Promise<Page<Ref>> {
+	): Promise<Page<Ref, RefName>> {
 		if (!Number.isInteger(limit) || limit < 1 || limit > MAX_REF_LIMIT) {
 			throw new ValidationError(
 				`Ref limit must be an integer between 1 and ${MAX_REF_LIMIT}, got ${limit}`

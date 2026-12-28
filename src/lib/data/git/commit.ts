@@ -14,7 +14,7 @@ import { BaseRepository } from '../repository';
 /** Default limit of commit ancestors to be retrieved. */
 const DEFAULT_ANCESTOR_LIMIT = 25;
 /** Maximum commit ancestors that can be retrieved at once. */
-const MAX_ANCESTOR_LIMIT = 100;
+export const MAX_ANCESTOR_LIMIT = 100;
 
 /**
  * Repository for reading and persisting immutable {@link Commit} records in IndexedDB.

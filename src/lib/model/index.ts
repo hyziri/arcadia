@@ -14,17 +14,29 @@ export {
 	RefSchema,
 	CommitSchema,
 	TreeEntrySchema,
+	GitTreeObjectSchema,
+	GitJsonObjectSchema,
 	GitObjectSchema,
 	GitBlobSchema
 } from './git';
-export type { Repo, Ref, Commit, TreeEntry, GitObject, GitBlob } from './git';
+export type {
+	Repo,
+	Ref,
+	Commit,
+	TreeEntry,
+	GitTreeObject,
+	GitJsonObject,
+	GitObject,
+	GitBlob
+} from './git';
 
 export {
 	RepoIdSchema,
 	RefNameSchema,
 	CommitIdSchema,
 	ObjectIdSchema,
-	BlobIdSchema
+	BlobIdSchema,
+	generateUuidV7
 } from './identifier';
 export type { RepoId, RefName, CommitId, ObjectId, BlobId } from './identifier';
 

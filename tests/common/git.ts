@@ -8,6 +8,7 @@
 
 import * as v from 'valibot';
 
+import { DbStore, type Database } from '#lib/db';
 import {
 	BlobIdSchema,
 	CommitIdSchema,
@@ -18,16 +19,15 @@ import {
 	type Commit,
 	type CommitId,
 	type GitBlob,
+	type GitJsonObject,
 	type GitObject,
+	type GitTreeObject,
 	type ObjectId,
 	type Ref,
 	type RefName,
 	type Repo,
 	type RepoId
 } from '#lib/model';
-
-type TreeObject = Extract<GitObject, { type: 'tree' }>;
-type JsonObject = Extract<GitObject, { type: 'json' }>;
 
 /** Default repository ID used across test fixtures. */
 export const DEFAULT_REPO_ID = makeRepoId(0);
@@ -126,6 +126,22 @@ export function makeRef(overrides: Partial<Ref> = {}): Ref {
 }
 
 /**
+ * Creates a commit input fixture omitting `id` for {@link prepareCommit} calls.
+ *
+ * @param overrides - Partial commit input fields to override the defaults.
+ * @returns An `Omit<Commit, 'id'>` payload with defaults applied for any fields not overridden.
+ */
+export function makeCommitInput(overrides: Partial<Omit<Commit, 'id'>> = {}): Omit<Commit, 'id'> {
+	return {
+		parentId: null,
+		treeId: DEFAULT_OBJECT_ID,
+		message: 'message',
+		createdAt: 1000,
+		...overrides
+	};
+}
+
+/**
  * Creates a {@link Commit} fixture with sensible defaults.
  *
  * @param overrides - Partial commit fields to override the defaults.
@@ -134,10 +150,23 @@ export function makeRef(overrides: Partial<Ref> = {}): Ref {
 export function makeCommit(overrides: Partial<Commit> = {}): Commit {
 	return {
 		id: DEFAULT_COMMIT_ID,
-		parentId: null,
-		treeId: DEFAULT_OBJECT_ID,
-		message: 'message',
-		createdAt: 1000,
+		...makeCommitInput(overrides),
+		...overrides
+	};
+}
+
+/**
+ * Creates a `'tree'` object input fixture omitting `id` for {@link prepareCommit} calls.
+ *
+ * @param overrides - Partial tree object input fields to override the defaults.
+ * @returns An `Omit<GitTreeObject, 'id'>` payload with defaults applied for any fields not overridden.
+ */
+export function makeTreeObjectInput(
+	overrides: Partial<Omit<GitTreeObject, 'id'>> = {}
+): Omit<GitTreeObject, 'id'> {
+	return {
+		type: 'tree',
+		entries: {},
 		...overrides
 	};
 }
@@ -148,11 +177,26 @@ export function makeCommit(overrides: Partial<Commit> = {}): Commit {
  * @param overrides - Partial tree object fields to override the defaults.
  * @returns A `'tree'` {@link GitObject} fixture with defaults applied for any fields not overridden.
  */
-export function makeTreeObject(overrides: Partial<TreeObject> = {}): GitObject {
+export function makeTreeObject(overrides: Partial<GitTreeObject> = {}): GitObject {
 	return {
-		type: 'tree',
 		id: DEFAULT_OBJECT_ID,
-		entries: {},
+		...makeTreeObjectInput(overrides),
+		...overrides
+	};
+}
+
+/**
+ * Creates a `'json'` object input fixture omitting `id` for {@link prepareCommit} calls.
+ *
+ * @param overrides - Partial JSON object input fields to override the defaults.
+ * @returns An `Omit<GitJsonObject, 'id'>` payload with defaults applied for any fields not overridden.
+ */
+export function makeJsonObjectInput(
+	overrides: Partial<Omit<GitJsonObject, 'id'>> = {}
+): Omit<GitJsonObject, 'id'> {
+	return {
+		type: 'json',
+		data: { name: 'test' },
 		...overrides
 	};
 }
@@ -163,11 +207,10 @@ export function makeTreeObject(overrides: Partial<TreeObject> = {}): GitObject {
  * @param overrides - Partial JSON object fields to override the defaults.
  * @returns A `'json'` {@link GitObject} fixture with defaults applied for any fields not overridden.
  */
-export function makeJsonObject(overrides: Partial<JsonObject> = {}): GitObject {
+export function makeJsonObject(overrides: Partial<GitJsonObject> = {}): GitObject {
 	return {
-		type: 'json',
 		id: DEFAULT_OBJECT_ID,
-		data: { name: 'test' },
+		...makeJsonObjectInput(overrides),
 		...overrides
 	};
 }
@@ -178,8 +221,23 @@ export function makeJsonObject(overrides: Partial<JsonObject> = {}): GitObject {
  * @param overrides - Partial object fields to override the defaults.
  * @returns A {@link GitObject} fixture with defaults applied for any fields not overridden.
  */
-export function makeObject(overrides: Partial<JsonObject> = {}): GitObject {
+export function makeObject(overrides: Partial<GitJsonObject> = {}): GitObject {
 	return makeJsonObject(overrides);
+}
+
+/**
+ * Creates a {@link GitBlob} input fixture omitting `id` for {@link prepareCommit} calls.
+ *
+ * @param overrides - Partial blob input fields to override the defaults.
+ * @returns An `Omit<GitBlob, 'id'>` payload with defaults applied for any fields not overridden.
+ */
+export function makeBlobInput(overrides: Partial<Omit<GitBlob, 'id'>> = {}): Omit<GitBlob, 'id'> {
+	const data = overrides.data ?? new Uint8Array([1, 2, 3, 4]);
+	return {
+		mimeType: 'application/octet-stream',
+		data,
+		...overrides
+	};
 }
 
 /**
@@ -189,11 +247,38 @@ export function makeObject(overrides: Partial<JsonObject> = {}): GitObject {
  * @returns A {@link GitBlob} fixture with defaults applied for any fields not overridden.
  */
 export function makeBlob(overrides: Partial<GitBlob> = {}): GitBlob {
-	const data = overrides.data ?? new Uint8Array([1, 2, 3, 4]);
 	return {
 		id: DEFAULT_BLOB_ID,
-		mimeType: 'application/octet-stream',
-		data,
+		...makeBlobInput(overrides),
 		...overrides
 	};
+}
+
+/**
+ * Seeds a {@link Repo} and an initial {@link Ref} pointing to `commitId` into IndexedDB.
+ *
+ * @param db - Open IndexedDB database instance.
+ * @param options - Optional repository and ref overrides.
+ * @param options.repoId - Repository ID to seed (defaults to {@link DEFAULT_REPO_ID}).
+ * @param options.refName - Ref name to seed and set as `headRef` (defaults to {@link DEFAULT_REF_NAME}).
+ * @param options.commitId - Target commit ID for the seeded ref (defaults to `null`).
+ * @param options.repoOverrides - Additional {@link Repo} field overrides (such as `headRef` or timestamps).
+ * @returns Tuple of the persisted `[Repo, Ref]` fixtures.
+ */
+export async function seedRepoAndRef(
+	db: Database,
+	options: {
+		repoId?: RepoId;
+		refName?: RefName;
+		commitId?: CommitId | null;
+		repoOverrides?: Partial<Repo>;
+	} = {}
+): Promise<[Repo, Ref]> {
+	const repoId = options.repoId ?? DEFAULT_REPO_ID;
+	const refName = options.refName ?? DEFAULT_REF_NAME;
+	const commitId = options.commitId ?? null;
+	const repo = makeRepo({ id: repoId, headRef: refName, ...options.repoOverrides });
+	const ref = makeRef({ repoId, name: refName, commitId });
+	await Promise.all([db.add(DbStore.Repos, repo), db.add(DbStore.Refs, ref)]);
+	return [repo, ref];
 }

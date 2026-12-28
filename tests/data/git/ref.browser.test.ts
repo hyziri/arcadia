@@ -10,7 +10,14 @@ import {
 	TransactionError,
 	ValidationError
 } from '#lib/error';
-import { afterCursor, beforeCursor, type CommitId, type Page, type Ref } from '#lib/model';
+import {
+	afterCursor,
+	beforeCursor,
+	type CommitId,
+	type Page,
+	type Ref,
+	type RefName
+} from '#lib/model';
 
 import {
 	createTestDb,
@@ -23,7 +30,7 @@ import {
 	type TestDb
 } from '../../common';
 
-type RefPage = Page<Ref>;
+type RefPage = Page<Ref, RefName>;
 
 let testDb: TestDb;
 let db: Database;
