@@ -197,9 +197,18 @@ export async function prepareBlobs(
 async function prepareTreeObject(
 	object: Omit<GitTreeObject, 'id'>
 ): Promise<Prepared<GitTreeObject>> {
+	const entries = isPlainObject(object.entries)
+		? Object.fromEntries(
+				Object.entries(object.entries).map(([name, entry]) => [
+					name,
+					isPlainObject(entry) ? { kind: entry.kind, id: entry.id } : entry
+				])
+			)
+		: object.entries;
+
 	let serializedData: string;
 	try {
-		serializedData = canonicalJson({ type: 'tree', entries: object.entries });
+		serializedData = canonicalJson({ type: 'tree', entries });
 	} catch (error) {
 		throw new ValidationError('Tree object is not JSON-serializable', { cause: error });
 	}
@@ -208,7 +217,7 @@ async function prepareTreeObject(
 	const result = v.safeParse(GitTreeObjectSchema, {
 		type: 'tree',
 		id: digest,
-		entries: object.entries
+		entries
 	});
 	if (!result.success) {
 		throw new ValidationError('Invalid tree object record', {
@@ -338,4 +347,13 @@ function deepFreeze(value: unknown): void {
 	for (const prop of Object.values(value)) {
 		deepFreeze(prop);
 	}
+}
+
+/** Returns whether `value` is a plain key-value object rather than an array or class instance. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+		return false;
+	}
+	const proto: unknown = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
 }

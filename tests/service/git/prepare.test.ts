@@ -90,6 +90,21 @@ describe('prepareObjects', () => {
 		expect(resultA?.id).toBe(resultB?.id);
 	});
 
+	it('strips extra properties from tree entries before hashing so IDs match clean entries', async () => {
+		const cleanEntry = { kind: 'object' as const, id: makeObjectId(1) };
+		const extraEntry = { ...cleanEntry, extra: 'ignored' } as typeof cleanEntry;
+		const cleanTree = makeTreeObjectInput({ entries: { 'data.json': cleanEntry } });
+		const extraTree = makeTreeObjectInput({ entries: { 'data.json': extraEntry } });
+
+		const [[cleanPrepared], [extraPrepared]] = await Promise.all([
+			prepareObjects([cleanTree]),
+			prepareObjects([extraTree])
+		]);
+
+		expect(extraPrepared?.id).toBe(cleanPrepared?.id);
+		expect(extraPrepared).toEqual(cleanPrepared);
+	});
+
 	it('freezes tree entries and nested entry records', async () => {
 		const tree = makeTreeObjectInput({
 			entries: { 'data.json': { kind: 'object' as const, id: makeObjectId(1) } }
@@ -127,6 +142,19 @@ describe('prepareObjects', () => {
 		]);
 
 		expect(resultA?.id).toBe(resultB?.id);
+	});
+
+	it('strips extra top-level properties from json objects before hashing', async () => {
+		const cleanJson = makeJsonObjectInput({ data: { name: 'Aria' } });
+		const extraJson = { ...cleanJson, extra: 'ignored' } as typeof cleanJson;
+
+		const [[cleanPrepared], [extraPrepared]] = await Promise.all([
+			prepareObjects([cleanJson]),
+			prepareObjects([extraJson])
+		]);
+
+		expect(extraPrepared?.id).toBe(cleanPrepared?.id);
+		expect(extraPrepared).toEqual(cleanPrepared);
 	});
 
 	it('normalizes undefined object properties and sparse/undefined array items in json objects', async () => {
@@ -301,6 +329,19 @@ describe('prepareBlobs', () => {
 		expect(prepared?.data).toEqual(new Uint8Array([1, 2, 3, 4]));
 	});
 
+	it('strips extra properties from blobs before hashing', async () => {
+		const cleanBlob = makeBlobInput({ data: new Uint8Array([1, 2, 3]) });
+		const extraBlob = { ...cleanBlob, extra: 'ignored' } as typeof cleanBlob;
+
+		const [[cleanPrepared], [extraPrepared]] = await Promise.all([
+			prepareBlobs([cleanBlob]),
+			prepareBlobs([extraBlob])
+		]);
+
+		expect(extraPrepared?.id).toBe(cleanPrepared?.id);
+		expect(extraPrepared).toEqual(cleanPrepared);
+	});
+
 	it('propagates ValidationError when blob data is not a Uint8Array', async () => {
 		const invalidBlob = makeBlobInput({ data: null as unknown as Uint8Array<ArrayBuffer> });
 
@@ -350,6 +391,19 @@ describe('prepareCommit', () => {
 		expect(first.objects[0]?.id).toBe(second.objects[0]?.id);
 		expect(first.objects[1]?.id).toBe(second.objects[1]?.id);
 		expect(first.blobs[0]?.id).toBe(second.blobs[0]?.id);
+	});
+
+	it('strips extra properties from commit payloads before hashing', async () => {
+		const cleanCommit = makeCommitInput({ parentId: null });
+		const extraCommit = { ...cleanCommit, extra: 'ignored' } as typeof cleanCommit;
+
+		const [cleanInput, extraInput] = await Promise.all([
+			prepareCommit(cleanCommit),
+			prepareCommit(extraCommit)
+		]);
+
+		expect(extraInput.commit.id).toBe(cleanInput.commit.id);
+		expect(extraInput.commit).toEqual(cleanInput.commit);
 	});
 
 	it('deduplicates prepared objects and blobs with identical IDs', async () => {
