@@ -433,23 +433,33 @@ describe('GitService (commit)', () => {
 			);
 		});
 
-		it('throws ConflictError when commit.parentId is non-null on an empty ref', async () => {
-			await seedRepoAndRef(db);
-			const input = await prepareCommit(makeCommitInput({ parentId: makeCommitId(1) }));
+		it.each([
+			{
+				label: 'is non-null on an empty ref',
+				refCommitId: null,
+				parentId: makeCommitId(1)
+			},
+			{
+				label: 'is null on a non-empty ref',
+				refCommitId: makeCommitId(1),
+				parentId: null
+			},
+			{
+				label: 'does not match the target ref commitId',
+				refCommitId: makeCommitId(1),
+				parentId: makeCommitId(2)
+			}
+		])(
+			'throws ConflictError when commit.parentId $label',
+			async ({ refCommitId, parentId }) => {
+				await seedRepoAndRef(db, { commitId: refCommitId });
+				const input = await prepareCommit(makeCommitInput({ parentId }));
 
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(ConflictError);
-		});
-
-		it('throws ConflictError when commit.parentId does not match the target ref commitId', async () => {
-			await seedRepoAndRef(db, { commitId: makeCommitId(1) });
-			const input = await prepareCommit(makeCommitInput({ parentId: makeCommitId(2) }));
-
-			await expect(
-				git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
-			).rejects.toThrow(ConflictError);
-		});
+				await expect(
+					git.createCommit(DEFAULT_REPO_ID, DEFAULT_REF_NAME, input)
+				).rejects.toThrow(ConflictError);
+			}
+		);
 
 		it('throws ValidationError when commit.treeId in input.objects resolves to a non-tree object', async () => {
 			await seedRepoAndRef(db);
