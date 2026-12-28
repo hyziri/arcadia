@@ -35,8 +35,7 @@ export {
 	RefNameSchema,
 	CommitIdSchema,
 	ObjectIdSchema,
-	BlobIdSchema,
-	generateUuidV7
+	BlobIdSchema
 } from './identifier';
 export type { RepoId, RefName, CommitId, ObjectId, BlobId } from './identifier';
 

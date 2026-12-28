@@ -8,7 +8,6 @@ import { MAX_REF_LIMIT, type RefRepository, type RepoRepository } from '#lib/dat
 import { DbStore, withTransaction, type Database, type Transaction } from '#lib/db';
 import { NotFoundError } from '#lib/error';
 import {
-	generateUuidV7,
 	RefNameSchema,
 	RepoIdSchema,
 	type AfterCursor,
@@ -39,7 +38,7 @@ export class RepoService {
 				const now = Date.now();
 				const repo = await this.repos.create(
 					{
-						id: v.parse(RepoIdSchema, generateUuidV7(now)),
+						id: v.parse(RepoIdSchema, crypto.randomUUID()),
 						headRef: DEFAULT_REF_NAME,
 						createdAt: now,
 						updatedAt: now
@@ -71,7 +70,7 @@ export class RepoService {
 				const now = Date.now();
 				const newRepo = await this.repos.create(
 					{
-						id: v.parse(RepoIdSchema, generateUuidV7(now)),
+						id: v.parse(RepoIdSchema, crypto.randomUUID()),
 						headRef: repo.headRef,
 						createdAt: now,
 						updatedAt: now
