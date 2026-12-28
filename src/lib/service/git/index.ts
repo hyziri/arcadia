@@ -320,7 +320,7 @@ export class GitService {
 	 * @throws {ValidationError} If the number of unique `objectIds` exceeds the maximum batch size.
 	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
-	async getObjects(
+	async getManyObjects(
 		objectIds: ObjectId[],
 		transaction?: Transaction
 	): Promise<Map<ObjectId, GitObject>> {
@@ -336,7 +336,10 @@ export class GitService {
 	 * @throws {ValidationError} If the number of unique `blobIds` exceeds the maximum batch size.
 	 * @throws {DatabaseError} If a stored record fails schema validation, a supplied `transaction` lacks the required store, or the IndexedDB read fails.
 	 */
-	async getBlobs(blobIds: BlobId[], transaction?: Transaction): Promise<Map<BlobId, GitBlob>> {
+	async getManyBlobs(
+		blobIds: BlobId[],
+		transaction?: Transaction
+	): Promise<Map<BlobId, GitBlob>> {
 		return this.blobs.getMany(blobIds, transaction);
 	}
 

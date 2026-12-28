@@ -44,14 +44,14 @@ describe('GitService (blob)', () => {
 		});
 	});
 
-	describe('getBlobs', () => {
+	describe('getManyBlobs', () => {
 		it('returns a map of found blobs keyed by id', async () => {
 			const first = makeBlob({ id: makeBlobId(1) });
 			const second = makeBlob({ id: makeBlobId(2), mimeType: 'text/plain' });
 			const missingId = makeBlobId(3);
 			await Promise.all([first, second].map((b) => db.add(DbStore.Blobs, b)));
 
-			await expect(git.getBlobs([first.id, second.id, missingId])).resolves.toEqual(
+			await expect(git.getManyBlobs([first.id, second.id, missingId])).resolves.toEqual(
 				new Map([
 					[first.id, first],
 					[second.id, second]
@@ -65,7 +65,7 @@ describe('GitService (blob)', () => {
 			await expect(
 				withTransaction(db, DbStore.Blobs, 'readwrite', null, async (tx) => {
 					await tx.objectStore(DbStore.Blobs).add(blob);
-					return git.getBlobs([blob.id], tx);
+					return git.getManyBlobs([blob.id], tx);
 				})
 			).resolves.toEqual(new Map([[blob.id, blob]]));
 		});

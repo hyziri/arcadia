@@ -51,14 +51,14 @@ describe('GitService (object)', () => {
 		});
 	});
 
-	describe('getObjects', () => {
+	describe('getManyObjects', () => {
 		it('returns a map of found objects keyed by id', async () => {
 			const first = makeTreeObject({ id: makeObjectId(1) });
 			const second = makeJsonObject({ id: makeObjectId(2) });
 			const missingId = makeObjectId(3);
 			await Promise.all([first, second].map((o) => db.add(DbStore.Objects, o)));
 
-			await expect(git.getObjects([first.id, second.id, missingId])).resolves.toEqual(
+			await expect(git.getManyObjects([first.id, second.id, missingId])).resolves.toEqual(
 				new Map([
 					[first.id, first],
 					[second.id, second]
@@ -72,7 +72,7 @@ describe('GitService (object)', () => {
 			await expect(
 				withTransaction(db, DbStore.Objects, 'readwrite', null, async (tx) => {
 					await tx.objectStore(DbStore.Objects).add(object);
-					return git.getObjects([object.id], tx);
+					return git.getManyObjects([object.id], tx);
 				})
 			).resolves.toEqual(new Map([[object.id, object]]));
 		});
