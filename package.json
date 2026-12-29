@@ -71,5 +71,8 @@
 		"@capacitor/core": "^9.2.1",
 		"idb": "^8.0.4",
 		"valibot": "^1.6.0"
+	},
+	"allowScripts": {
+		"fsevents": false
 	}
 }
