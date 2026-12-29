@@ -1,7 +1,7 @@
 # Arcadia
 
 [![codecov](https://codecov.io/gh/hyziri/arcadia/graph/badge.svg?token=SLMzoDZu4W)](https://codecov.io/gh/hyziri/arcadia)
-[![wakatime](https://wakatime.com/badge/user/5ce5ec6e-43ee-4803-8412-1b1d4b4b2ba4/project/92ac99ad-f1bc-4fd1-8fc2-4f32eb7860e5.svg)](https://wakatime.com/badge/user/5ce5ec6e-43ee-4803-8412-1b1d4b4b2ba4/project/92ac99ad-f1bc-4fd1-8fc2-4f32eb7860e5)
+[![wakatime](https://wakatime.com/badge/github/hyziri/arcadia.svg)](https://wakatime.com/badge/github/hyziri/arcadia)
 
 An LLM-driven world simulation app with git-like version control that runs anywhere. Data is stored and processed on the client, users can bring any LLM they choose be it locally hosted or a remote provider with their own API keys.
 
