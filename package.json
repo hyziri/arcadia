@@ -18,6 +18,9 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
+		"tauri": "tauri",
+		"tauri:dev": "tauri dev",
+		"tauri:build": "tauri build",
 		"cap:sync": "npm run build && npx cap sync",
 		"cap:android": "npx cap open android",
 		"cap:ios": "npx cap open ios",
@@ -46,6 +49,7 @@
 		"@sveltejs/kit": "^3.7.0",
 		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@tailwindcss/vite": "^4.3.5",
+		"@tauri-apps/cli": "^2.13.1",
 		"@types/node": "^26",
 		"@vitest/browser-playwright": "^5.1.0",
 		"@vitest/coverage-v8": "^5.1.2",
