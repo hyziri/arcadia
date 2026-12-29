@@ -2,8 +2,7 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -16,16 +15,16 @@ concurrency:
 jobs:
   approve:
     name: approve
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    environment: ci
+    environment: pr-approval
     steps:
       - run: echo "Approved for CI"
 
   web:
     name: web
     needs: approve
-    if: ${{ !cancelled() && (needs.approve.result == 'success' || needs.approve.result == 'skipped') }}
+    if: ${{ !cancelled() && (needs.approve.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
