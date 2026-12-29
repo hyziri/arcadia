@@ -17,7 +17,11 @@ export default defineConfig(
 	svelte.configs.prettier,
 	{
 		languageOptions: {
-			parserOptions: { projectService: true },
+			parserOptions: {
+				projectService: {
+					allowDefaultProject: ['src/service-worker.ts']
+				}
+			},
 			globals: { ...globals.browser, ...globals.node }
 		},
 		rules: {

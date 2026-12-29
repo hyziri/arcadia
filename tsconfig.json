@@ -25,5 +25,6 @@
 		"eslint.config.js",
 		"playwright.config.ts",
 		"capacitor.config.ts"
-	]
+	],
+	"exclude": ["src/service-worker.ts"]
 }
