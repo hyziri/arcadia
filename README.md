@@ -40,6 +40,22 @@ npm run dev
 npm run dev -- --open
 ```
 
+### Web (Docker)
+
+**Prerequisites:**
+
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose
+
+> **HTTPS Required (LAN / Remote Access):** Arcadia relies on the browser WebCrypto API (`crypto.subtle`) to compute content-addressed SHA-256 IDs for git entities (commits, blobs, objects) as well as Service Workers for offline support. Browsers restrict these APIs to [Secure Contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) (`https://` or `http://localhost`). If you host the container on a LAN IP or custom domain, place it behind a TLS-terminating reverse proxy (e.g., Traefik, Caddy, or Nginx).
+
+```sh
+# Build and start the container (serves on http://localhost:3000 by default)
+docker compose up -d --build
+
+# Or override the host port
+PORT=8080 docker compose up -d --build
+```
+
 ### Desktop (Tauri)
 
 **Prerequisites:**
