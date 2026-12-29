@@ -3,6 +3,55 @@
  *
  * Provides {@link createToastState} for managing active toast notifications and
  * their auto-dismiss timers, plus typed context accessors for descendants.
+ *
+ * @example
+ * Setting up toast state and context in the root layout (`+layout.svelte`):
+ * ```svelte
+ * <script lang="ts">
+ * 	import { onDestroy } from 'svelte';
+ *
+ * 	import { createToastState, setToastContext } from '#lib/state';
+ * 	import { Toast } from '#lib/ui';
+ *
+ * 	let { children } = $props();
+ *
+ * 	const toastState = createToastState();
+ * 	setToastContext(toastState.controller);
+ *
+ * 	onDestroy(() => toastState.clear());
+ * </script>
+ *
+ * {@render children()}
+ * <Toast
+ * 	toasts={toastState.toasts}
+ * 	dismissToast={toastState.controller.dismissToast}
+ * 	pauseToast={toastState.pauseToast}
+ * 	resumeToast={toastState.resumeToast}
+ * />
+ * ```
+ *
+ * Utilizing the toast context in a descendant component or page:
+ * ```svelte
+ * <script lang="ts">
+ * 	import { describeError } from '#lib/error';
+ * 	import { getToastContext } from '#lib/state';
+ *
+ * 	const { showToast } = getToastContext();
+ *
+ * 	async function handleSave() {
+ * 		try {
+ * 			// ...perform action
+ * 			showToast({ kind: 'success', message: 'Saved changes' });
+ * 		} catch (error: unknown) {
+ * 			showToast({
+ * 				kind: 'error',
+ * 				message: describeError(error, 'Failed to save changes'),
+ * 				duration: 0
+ * 			});
+ * 		}
+ * 	}
+ * </script>
+ * ```
  */
 
 import { createContext } from 'svelte';
