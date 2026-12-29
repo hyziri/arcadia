@@ -166,12 +166,10 @@ jobs:
 
   ios:
     name: ios
-    needs: [approve, web, e2e, android]
+    needs: [approve, web]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') &&
-      (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') &&
-      (needs.android.result == 'success' || needs.android.result == 'skipped') && (
+      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.ios == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )
