@@ -26,3 +26,7 @@ updates:
         update-types:
           - 'minor'
           - 'patch'
+    # Incompatible with `@sveltejs/kit@3.4.1`
+    ignore:
+      - dependency-name: 'typescript'
+        versions: ['>=7.0.0']
