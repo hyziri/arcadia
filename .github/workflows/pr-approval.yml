@@ -18,7 +18,7 @@ jobs:
     name: approve
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    environment: pr-approval
+    environment: ${{ github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id && 'pr-approval' || '' }}
     outputs:
       build: ${{ steps.filter.outputs.build }}
       web: ${{ steps.filter.outputs.web }}
@@ -95,7 +95,7 @@ jobs:
         with:
           files: coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: ${{ github.event.pull_request.head.repo.fork != true }}
+          fail_ci_if_error: ${{ github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id }}
 
   e2e:
     name: e2e
