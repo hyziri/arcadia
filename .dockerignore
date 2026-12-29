@@ -1,0 +1,13 @@
+node_modules
+build
+.svelte-kit
+.git
+.github
+android
+ios
+src-tauri
+coverage
+test-results
+playwright-report
+.env
+.env.*
