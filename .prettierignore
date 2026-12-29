@@ -9,3 +9,5 @@ bun.lockb
 /static/
 /android/
 /ios/
+src-tauri/target
+src-tauri/gen

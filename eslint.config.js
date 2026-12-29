@@ -42,6 +42,6 @@ export default defineConfig(
 		rules: {}
 	},
 	{
-		ignores: ['android/**', 'ios/**']
+		ignores: ['android/**', 'ios/**', 'src-tauri/**']
 	}
 );

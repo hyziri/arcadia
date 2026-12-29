@@ -26,6 +26,8 @@ An LLM-driven world simulation app with git-like version control that runs anywh
 
 ## Quickstart
 
+### Web
+
 **Prerequisites:**
 
 - [NodeJS](https://nodejs.org/en/download)
@@ -38,7 +40,24 @@ npm run dev
 npm run dev -- --open
 ```
 
-## Android / iOS
+### Desktop (Tauri)
+
+**Prerequisites:**
+
+- **All platforms:** [Rust](https://rustup.rs/) (`stable-msvc` toolchain on Windows)
+- **Linux (Debian/Ubuntu):** `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `build-essential`, `curl`, `wget`, `file`, `libxdo-dev`, `libssl-dev`
+- **Windows:** [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (_Desktop development with C++_); WebView2 is preinstalled on Windows 10 (1803+) and Windows 11
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`)
+
+```sh
+# Start the desktop app in development mode
+npm run tauri:dev
+
+# Build the desktop app and bundle installers
+npm run tauri:build
+```
+
+### Android / iOS (Capacitor)
 
 **Prerequisites:**
 
