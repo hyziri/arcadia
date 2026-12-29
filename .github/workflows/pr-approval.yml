@@ -1,4 +1,4 @@
-name: CI
+name: PR Approval
 
 on:
   pull_request:
@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,13 +19,49 @@ jobs:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     environment: pr-approval
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
-      - run: echo "Approved for CI"
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            web:
+              - 'src/**'
+              - 'tests/**'
+              - 'static/**'
+              - 'eslint.config.js'
+              - 'prettier.config.js'
+              - '.prettierignore'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'tsconfig.json'
+              - 'vite.config.ts'
+              - '.github/workflows/pr-approval.yml'
+            e2e:
+              - 'src/**'
+              - 'tests/**'
+              - 'static/**'
+              - 'e2e/**'
+              - 'eslint.config.js'
+              - 'prettier.config.js'
+              - '.prettierignore'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'playwright.config.ts'
+              - 'tsconfig.json'
+              - 'vite.config.ts'
+              - '.github/workflows/pr-approval.yml'
 
   web:
     name: web
     needs: approve
-    if: ${{ !cancelled() && (needs.approve.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')) }}
+    if: >-
+      !cancelled() && (
+        (needs.approve.result == 'success' && needs.approve.outputs.web == 'true') ||
+        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      )
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,7 +97,13 @@ jobs:
 
   e2e:
     name: e2e
-    needs: web
+    needs: [approve, web]
+    if: >-
+      !cancelled() &&
+      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+        (needs.approve.result == 'success' && needs.approve.outputs.e2e == 'true') ||
+        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      )
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
