@@ -30,3 +30,7 @@ npm run test:e2e
 npm run test:unit:watch
 npm run test:browser:watch
 ```
+
+## AI / LLM Disclosure
+
+This codebase uses LLM-assisted tools for code review, scaffolding boilerplate, documentation, and tests, and routine refactors. All generated code is reviewed, tested, and maintained by a human according to the standards in [`Agents.md`](./AGENTS.md).
