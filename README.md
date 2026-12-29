@@ -15,6 +15,24 @@ npm run dev
 npm run dev -- --open
 ```
 
+## Android / iOS
+
+**Prerequisites:**
+
+- **Android:** JDK 21 and [Android Studio](https://developer.android.com/studio) (with Android SDK)
+- **iOS:** macOS with [Xcode](https://developer.apple.com/xcode/)
+
+```sh
+# Build the web app and sync assets to android/ and ios/
+npm run cap:sync
+
+# Open in Android Studio
+npm run cap:android
+
+# Open in Xcode (macOS only)
+npm run cap:ios
+```
+
 ## Tests
 
 ```sh
