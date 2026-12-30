@@ -80,6 +80,7 @@ jobs:
           rsync -az --delete --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r build/ "${remote}:${release_dir}/"
 
           if [ -d build/_app/immutable ]; then
+            find build/_app/immutable -type f -exec touch {} +
             rsync -az --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r build/_app/immutable/ "${remote}:/var/www/arcadia/shared/immutable/"
           fi
 
