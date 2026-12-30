@@ -1,0 +1,158 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build & verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/web-verify
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-build
+          path: build/
+          retention-days: 1
+
+  deploy-staging:
+    name: deploy (staging)
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-build
+          path: build/
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          EDGE_SSH_KNOWN_HOSTS: ${{ vars.EDGE_SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_SSH_PRIVATE_KEY"
+          test -n "$EDGE_SSH_KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$EDGE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          printf 'Host *\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ConnectTimeout 10\n' > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Deploy release & atomic swap
+        id: deploy
+        env:
+          STAGING_ARCADIA_DOMAIN: ${{ vars.STAGING_ARCADIA_DOMAIN }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          host="${STAGING_ARCADIA_DOMAIN:-staging.arcadia.hyziri.com}"
+          remote="deploy@${host}"
+          release_dir="/var/www/arcadia/releases/${RELEASE_SHA}"
+
+          prev_release="$(ssh "$remote" 'readlink -f /var/www/arcadia/current || true')"
+
+          ssh "$remote" "mkdir -p '${release_dir}' /var/www/arcadia/shared/immutable"
+          rsync -az --delete --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r build/ "${remote}:${release_dir}/"
+
+          if [ -d build/_app/immutable ]; then
+            rsync -az --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r build/_app/immutable/ "${remote}:/var/www/arcadia/shared/immutable/"
+          fi
+
+          ssh "$remote" "
+            set -euo pipefail
+            touch '${release_dir}'
+            ln -sfn '${release_dir}' /var/www/arcadia/current.tmp
+            mv -Tf /var/www/arcadia/current.tmp /var/www/arcadia/current
+            test \"\$(readlink -f /var/www/arcadia/current)\" = '${release_dir}'
+          "
+          echo "prev_release=${prev_release}" >> "$GITHUB_OUTPUT"
+
+      - name: Health check (staging)
+        env:
+          STAGING_ARCADIA_DOMAIN: ${{ vars.STAGING_ARCADIA_DOMAIN }}
+        run: |
+          domain="${STAGING_ARCADIA_DOMAIN:-staging.arcadia.hyziri.com}"
+          curl -fsS --tlsv1.3 --max-time 15 --retry 3 --retry-delay 2 "https://${domain}/health"
+
+      - run: npm ci
+
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        run: |
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install chromium --with-deps
+          else
+            npx playwright install-deps chromium
+          fi
+
+      - name: Run Playwright E2E against staging
+        env:
+          PLAYWRIGHT_BASE_URL: https://${{ vars.STAGING_ARCADIA_DOMAIN || 'staging.arcadia.hyziri.com' }}
+        run: npx playwright test
+
+      - name: Prune old releases and immutable chunks
+        env:
+          STAGING_ARCADIA_DOMAIN: ${{ vars.STAGING_ARCADIA_DOMAIN }}
+        run: |
+          host="${STAGING_ARCADIA_DOMAIN:-staging.arcadia.hyziri.com}"
+          ssh "deploy@${host}" "
+            set -euo pipefail
+            find /var/www/arcadia/shared/immutable -type f -mtime +14 -delete
+            ls -1dt /var/www/arcadia/releases/* | tail -n +6 | xargs -r rm -rf
+          "
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report-staging
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+      - name: Rollback release on failure
+        if: failure() && steps.deploy.outputs.prev_release != ''
+        env:
+          STAGING_ARCADIA_DOMAIN: ${{ vars.STAGING_ARCADIA_DOMAIN }}
+          PREV_RELEASE: ${{ steps.deploy.outputs.prev_release }}
+        run: |
+          host="${STAGING_ARCADIA_DOMAIN:-staging.arcadia.hyziri.com}"
+          ssh "deploy@${host}" "
+            set -euo pipefail
+            if [ -d '${PREV_RELEASE}' ]; then
+              ln -sfn '${PREV_RELEASE}' /var/www/arcadia/current.tmp
+              mv -Tf /var/www/arcadia/current.tmp /var/www/arcadia/current
+              test \"\$(readlink -f /var/www/arcadia/current)\" = '${PREV_RELEASE}'
+            fi
+          "

@@ -1,0 +1,41 @@
+name: Verify Web
+description: Set up Node and Playwright, run typecheck, lint, build, and coverage tests
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+        cache: npm
+
+    - shell: bash
+      run: npm ci
+
+    - shell: bash
+      run: npm run check
+
+    - shell: bash
+      run: npm run lint
+
+    - shell: bash
+      run: npm run build
+
+    - name: Cache Playwright Chromium
+      id: playwright-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+    - name: Install Playwright Chromium
+      shell: bash
+      run: |
+        if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+          npx playwright install chromium --with-deps
+        else
+          npx playwright install-deps chromium
+        fi
+
+    - shell: bash
+      run: npm run test:coverage
