@@ -23,6 +23,12 @@ jobs:
 
       - uses: ./.github/actions/web-verify
 
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          files: coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
+
       - name: Generate integrity manifest
         env:
           GIT_SHA: ${{ github.sha }}
