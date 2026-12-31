@@ -20,6 +20,7 @@
 		"src",
 		"tests",
 		"e2e",
+		".github/scripts/**/*.ts",
 		"vite.config.ts",
 		"prettier.config.js",
 		"eslint.config.js",
