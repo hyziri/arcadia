@@ -58,8 +58,8 @@ jobs:
             ios:
               - 'ios/**'
 
-  web:
-    name: web
+  web-verify:
+    name: web-verify
     needs: approve
     if: >-
       !cancelled() && (
@@ -79,12 +79,12 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id) }}
 
-  e2e:
-    name: e2e
-    needs: [approve, web]
+  web-e2e:
+    name: web-e2e
+    needs: [approve, web-verify]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.e2e == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )
@@ -123,10 +123,10 @@ jobs:
 
   tauri-linux:
     name: tauri-linux
-    needs: [approve, web]
+    needs: [approve, web-verify]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.tauri == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )
@@ -139,10 +139,10 @@ jobs:
 
   tauri-macos:
     name: tauri-macos
-    needs: [approve, web]
+    needs: [approve, web-verify]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.tauri == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )
@@ -155,10 +155,10 @@ jobs:
 
   tauri-windows:
     name: tauri-windows
-    needs: [approve, web]
+    needs: [approve, web-verify]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.tauri == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )
@@ -169,12 +169,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/tauri-build
 
-  android:
-    name: android
-    needs: [approve, web]
+  capacitor-android:
+    name: capacitor-android
+    needs: [approve, web-verify]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.android == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )
@@ -198,12 +198,12 @@ jobs:
       - run: ./gradlew assembleDebug
         working-directory: android
 
-  ios:
-    name: ios
-    needs: [approve, web]
+  capacitor-ios:
+    name: capacitor-ios
+    needs: [approve, web-verify]
     if: >-
       !cancelled() &&
-      (needs.web.result == 'success' || needs.web.result == 'skipped') && (
+      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
         (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.ios == 'true')) ||
         (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
       )

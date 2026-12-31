@@ -6,6 +6,6 @@
 
 ## Validation
 
-- [ ] `npm run check`
 - [ ] `npm run lint`
+- [ ] `npm run check`
 - [ ] `npm run test`
