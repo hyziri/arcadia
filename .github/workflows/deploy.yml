@@ -3,6 +3,29 @@ name: Deploy
 on:
   push:
     branches: [main]
+    paths:
+      # App source & static assets
+      - 'src/**'
+      - 'static/**'
+      # Tests run by web-verify and deploy-staging
+      - 'tests/**'
+      - 'e2e/**'
+      # Build, lint, and test configuration
+      - '.npmrc'
+      - '.prettierignore'
+      - 'eslint.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.ts'
+      - 'prettier.config.js'
+      - 'tsconfig.json'
+      - 'tsconfig.service-worker.json'
+      - 'vite.config.ts'
+      # Deploy workflow, verify action, and integrity scripts
+      - '.github/workflows/deploy.yml'
+      - '.github/actions/web-verify/**'
+      - '.github/scripts/generate-integrity-manifest.ts'
+      - '.github/scripts/verify-integrity-manifest.ts'
   workflow_dispatch:
 
 permissions:
