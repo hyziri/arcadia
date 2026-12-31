@@ -1,70 +1,85 @@
-name: PR Approval
+name: CI
 
 on:
+  push:
+    branches: [main]
   pull_request:
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   approve:
     name: approve
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    environment: ${{ github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id && 'pr-approval' || '' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    environment: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.id != github.event.pull_request.base.repo.id && 'pr-approval' || '' }}
     outputs:
       build: ${{ steps.filter.outputs.build }}
       web: ${{ steps.filter.outputs.web }}
-      e2e: ${{ steps.filter.outputs.e2e }}
       tauri: ${{ steps.filter.outputs.tauri }}
       android: ${{ steps.filter.outputs.android }}
       ios: ${{ steps.filter.outputs.ios }}
     steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
           filters: |
             build:
               - 'src/**'
               - 'static/**'
-              - 'capacitor.config.ts'
+              - '.npmrc'
               - 'package.json'
               - 'package-lock.json'
               - 'tsconfig.json'
               - 'tsconfig.service-worker.json'
               - 'vite.config.ts'
-              - '.github/workflows/pr-approval.yml'
+              - '.github/workflows/main.yml'
             web:
               - 'tests/**'
+              - 'e2e/**'
               - 'eslint.config.js'
               - 'prettier.config.js'
               - '.prettierignore'
-              - '.github/actions/web-verify/**'
-            e2e:
-              - 'e2e/**'
               - 'playwright.config.ts'
+              - '.github/actions/web-verify/**'
             tauri:
               - 'src-tauri/**'
               - '.github/actions/tauri-build/**'
             android:
               - 'android/**'
+              - 'capacitor.config.ts'
             ios:
               - 'ios/**'
+              - 'capacitor.config.ts'
 
   web-verify:
     name: web-verify
     needs: approve
+    # skip if `push` as main is already verified and E2E-tested by deploy.yml
     if: >-
-      !cancelled() && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.web == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      !cancelled() &&
+      github.event_name != 'push' &&
+      needs.approve.result == 'success' && (
+        needs.approve.outputs.build == 'true' ||
+        needs.approve.outputs.web == 'true' ||
+        github.event_name == 'workflow_dispatch'
       )
     runs-on: ubuntu-latest
     steps:
@@ -78,39 +93,6 @@ jobs:
           files: coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id) }}
-
-  web-e2e:
-    name: web-e2e
-    needs: [approve, web-verify]
-    if: >-
-      !cancelled() &&
-      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.e2e == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
-      )
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - name: Cache Playwright Chromium
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-      - name: Install Playwright Chromium
-        run: |
-          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
-            npx playwright install chromium --with-deps
-          else
-            npx playwright install-deps chromium
-          fi
       - run: npx playwright test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -121,14 +103,17 @@ jobs:
             test-results/
           retention-days: 7
 
+  # Explicit jobs instead of strategy.matrix: when a matrix job is skipped by paths-filter,
+  # GitHub skips only the parent job and never reports the per-OS check names, hanging branch protection.
   tauri-linux:
     name: tauri-linux
-    needs: [approve, web-verify]
+    needs: approve
     if: >-
       !cancelled() &&
-      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.tauri == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      needs.approve.result == 'success' && (
+        needs.approve.outputs.build == 'true' ||
+        needs.approve.outputs.tauri == 'true' ||
+        github.event_name == 'workflow_dispatch'
       )
     runs-on: ubuntu-latest
     steps:
@@ -139,12 +124,13 @@ jobs:
 
   tauri-macos:
     name: tauri-macos
-    needs: [approve, web-verify]
+    needs: approve
     if: >-
       !cancelled() &&
-      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.tauri == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      needs.approve.result == 'success' && (
+        needs.approve.outputs.build == 'true' ||
+        needs.approve.outputs.tauri == 'true' ||
+        github.event_name == 'workflow_dispatch'
       )
     runs-on: macos-latest
     steps:
@@ -155,12 +141,13 @@ jobs:
 
   tauri-windows:
     name: tauri-windows
-    needs: [approve, web-verify]
+    needs: approve
     if: >-
       !cancelled() &&
-      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.tauri == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      needs.approve.result == 'success' && (
+        needs.approve.outputs.build == 'true' ||
+        needs.approve.outputs.tauri == 'true' ||
+        github.event_name == 'workflow_dispatch'
       )
     runs-on: windows-latest
     steps:
@@ -171,12 +158,13 @@ jobs:
 
   capacitor-android:
     name: capacitor-android
-    needs: [approve, web-verify]
+    needs: approve
     if: >-
       !cancelled() &&
-      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.android == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      needs.approve.result == 'success' && (
+        needs.approve.outputs.build == 'true' ||
+        needs.approve.outputs.android == 'true' ||
+        github.event_name == 'workflow_dispatch'
       )
     runs-on: ubuntu-latest
     steps:
@@ -191,7 +179,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-          cache: 'gradle'
+          cache: gradle
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
@@ -200,12 +188,13 @@ jobs:
 
   capacitor-ios:
     name: capacitor-ios
-    needs: [approve, web-verify]
+    needs: approve
     if: >-
       !cancelled() &&
-      (needs.web-verify.result == 'success' || needs.web-verify.result == 'skipped') && (
-        (needs.approve.result == 'success' && (needs.approve.outputs.build == 'true' || needs.approve.outputs.ios == 'true')) ||
-        (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped')
+      needs.approve.result == 'success' && (
+        needs.approve.outputs.build == 'true' ||
+        needs.approve.outputs.ios == 'true' ||
+        github.event_name == 'workflow_dispatch'
       )
     runs-on: macos-latest
     steps:
@@ -216,6 +205,15 @@ jobs:
         with:
           node-version: 26
           cache: npm
+      - name: Get Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | tr '\n' '-' | tr ' ' '_')" >> "$GITHUB_OUTPUT"
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: ${{ runner.os }}-${{ steps.xcode.outputs.version }}-ios-deriveddata-${{ hashFiles('ios/**', 'package-lock.json') }}
+          restore-keys: ${{ runner.os }}-${{ steps.xcode.outputs.version }}-ios-deriveddata-
       - run: npm ci
       - run: npm run build
       - run: npx cap sync ios
