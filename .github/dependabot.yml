@@ -30,3 +30,15 @@ updates:
     ignore:
       - dependency-name: 'typescript'
         versions: ['>=7.0.0']
+
+  - package-ecosystem: 'cargo'
+    directory: '/src-tauri'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 1
+    groups:
+      tauri:
+        patterns:
+          - 'tauri'
+          - 'tauri-*'

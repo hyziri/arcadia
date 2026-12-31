@@ -72,11 +72,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/web-verify
+      # Allow tokenless upload on Dependabot/fork PRs where repository secrets (CODECOV_TOKEN) are withheld
       - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: ${{ github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id }}
+          fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id) }}
 
   e2e:
     name: e2e
