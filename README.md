@@ -3,19 +3,31 @@
 [![codecov](https://codecov.io/gh/hyziri/arcadia/graph/badge.svg?token=SLMzoDZu4W)](https://codecov.io/gh/hyziri/arcadia)
 [![wakatime](https://wakatime.com/badge/github/hyziri/arcadia.svg)](https://wakatime.com/badge/github/hyziri/arcadia)
 
-An LLM-driven world simulation app with git-like version control that runs anywhere. Data is stored and processed on the client, users can bring any LLM they choose be it locally hosted or a remote provider with their own API keys.
+An LLM-driven world simulation app with git-like version control that runs anywhere. Data is stored and processed on the user's client and they can bring any LLM they choose be it locally hosted or a remote provider with their own API keys.
 
+> [!WARNING]
 > **Status: Pre-Alpha** Core data storage and cross-platform build infrastructure are in progress. There is no usable user-facing UI yet.
+
+**Target platforms:**
+
+- **Web:** [Static web app](#web) · [Docker](#docker) (SvelteKit)
+- **Desktop:** [Windows, macOS, Linux](#desktop-tauri) (Tauri)
+- **Mobile:** [Android, iOS](#android--ios-capacitor) (Capacitor)
 
 ## Roadmap
 
 ### v0.1 — Core Chat & Persistence
 
+- [x] CI/CD pipelines (GitHub Actions)
+  - Verify Svelte builds, static code analysis passes, tests pass, and cross-platform builds succeed on pull requests before pushing to `main` branch
+  - Deploy `main` branch to staging nginx static web server with each merged pull request to validate deployment (<https://staging.arcadia.hyziri.com>)
+- [x] Cross-platform build (web, desktop, mobile)
 - [ ] Cross-platform persistence (migrate git-like storage from IndexedDB to SQLite across web, mobile, and desktop)
 - [ ] LLM provider configuration (local and remote BYO API key)
 - [ ] Chat composer & branching history (rewind, regenerate, swipe)
 - [ ] Character card import (v2 spec) & editor
 - [ ] Preset import & editor
+- [ ] Release build CI/CD (build web, docker image, desktop, and mobile for production release)
 
 ### v0.2 — World Simulation
 
@@ -26,11 +38,31 @@ An LLM-driven world simulation app with git-like version control that runs anywh
 
 ## Quickstart
 
+All local targets (Web, Desktop, Mobile) require [Node.js](https://nodejs.org/en/download) and installing dependencies first:
+
+```sh
+# install dependencies
+npm ci
+```
+
+> For **Docker**, only Docker is required, dependencies are installed inside the container.
+
 ### Web
 
-**Prerequisites:**
+> [!WARNING]
+> **HTTPS Required (LAN / Remote Access):** Arcadia relies on the browser WebCrypto API (`crypto.subtle`) to compute content-addressed SHA-256 IDs for git entities (commits, blobs, objects) as well as Service Workers for offline support. Browsers restrict these APIs to [Secure Contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) (`https://` or `http://localhost`). If you host the web app or a docker container on a LAN IP or custom domain, place it behind a TLS-terminating reverse proxy (e.g., Traefik, Caddy, or Nginx).
 
-- [NodeJS](https://nodejs.org/en/download)
+#### Production
+
+```sh
+# build static bundle to build/
+npm run build
+
+# preview the production build locally
+npm run preview
+```
+
+#### Local Development
 
 ```sh
 # start the development server
@@ -40,13 +72,11 @@ npm run dev
 npm run dev -- --open
 ```
 
-### Web (Docker)
+#### Docker
 
 **Prerequisites:**
 
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose
-
-> **HTTPS Required (LAN / Remote Access):** Arcadia relies on the browser WebCrypto API (`crypto.subtle`) to compute content-addressed SHA-256 IDs for git entities (commits, blobs, objects) as well as Service Workers for offline support. Browsers restrict these APIs to [Secure Contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts) (`https://` or `http://localhost`). If you host the container on a LAN IP or custom domain, place it behind a TLS-terminating reverse proxy (e.g., Traefik, Caddy, or Nginx).
 
 ```sh
 # Build and start the container (serves on http://localhost:3000 by default)
@@ -94,6 +124,9 @@ npm run cap:ios
 ## Tests
 
 ```sh
+# Install playwright chromium browser for e2e tests (Only required once)
+npx playwright install chromium
+
 # To run all unit, browser, & e2e tests
 npm run test
 

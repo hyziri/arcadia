@@ -19,17 +19,12 @@ Tests (Choose which one is appropriate for the changes):
 
 ## Temporary: Initial Project Direction
 
-### Platform targets:
-
-- Web with indexedDB storage backend (Primary focus until MVP)
-- Desktop (Tauri) & mobile (Capacitor)
-  - Will include a small TypeScript backend for sqlite
-
-### Design Considerations
+### Design Requirements
 
 - Minimal bundle size for fast time to first paint
-- Local-first storage & data processing, no backend server necessary
-- Works anywhere, even without internet (service workers for offline functionality)
+- Local-first storage (Sqlite) & data processing, no backend server necessary
+- Cross-platform, works anywhere even without internet (service workers for offline functionality)
+- Zero-friction onboarding, no sign-ups, pop-ups, or advertisements, plug and play, app is useable immediately after opening
 
 ### Core Feature Targets
 
@@ -53,31 +48,35 @@ Tests (Choose which one is appropriate for the changes):
 - **Domain:** A concept across layers such as character, chat, git, etc
 - **Layer:** A layer of the application such as state, model, service, data, etc
 
+### Target Platforms
+
+- Web - Static web app (nginx, Caddy, Docker) - SvelteKit (`adapter-static`) with sqlite-wasm backend & service workers for offline functionality
+- Desktop - Windows, Linux, MacOS - Tauri with Sqlite backend
+- Mobile - Android, iOS - Capacitor with Sqlite backend
+
 ### Project Structure
 
-routes/
-
-- ui/
-  - `ErrorPage.svelte` (full-page error component with back to home button)
-
-lib/
-
-- error.ts (Error variants extending the base `AppError` class and formatting helpers)
-- logger.ts (Shared module-scoped logger)
-- ui/ (Svelte UI components)
-- state/ (Svelte state orchestration)
-- api/ (API helper methods)
-- model/ (Valibot schemas & types, including API models, go here)
-  - identifier.ts (Shared identifiers used across all models (e.g. UUIDv4, SHA-256 for content-addressed IDs, etc))
-  - pagination.ts (`KeysetCursor` and `Page` types for paginated operations)
-- data/ (Data repositories & persistence details)
-- service/ (Business logic, persistence organization within transactions)
-
-e2e/ (Playwright end-to-end tests)
-tests/ (Vitest unit, browser, and Svelte component tests)
-
-- common/ (Common test fixtures, mocks, and helpers)
-- */ (Mirrors lib/ structure)
+```text
+src/
+├── service-worker.ts       # Offline service worker
+├── routes/                 # SvelteKit pages & layouts
+└── lib/
+    ├── error.ts            # AppError variants & formatting helpers
+    ├── logger.ts           # Shared module-scoped logger
+    ├── ui/                 # Shared Svelte UI components (ErrorPage, Toast)
+    ├── state/              # Svelte state orchestration
+    ├── model/              # Valibot schemas & types (identifier, pagination, etc.)
+    ├── db/                 # IndexedDB connection & transaction helpers
+    ├── data/               # Data repositories & persistence details
+    └── service/            # Business logic & transaction orchestration
+src-tauri/                  # Tauri desktop application
+android/                    # Capacitor Android application
+ios/                        # Capacitor iOS application
+e2e/                        # Playwright end-to-end tests
+tests/                      # Vitest unit, browser, and component tests
+├── common/                 # Shared test fixtures, mocks, and helpers
+└── */                      # Mirrors src/lib/ structure
+```
 
 ## TypeScript Conventions
 
