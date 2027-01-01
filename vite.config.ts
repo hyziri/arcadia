@@ -23,6 +23,9 @@ export default defineConfig({
 			}
 		})
 	],
+	optimizeDeps: {
+		exclude: ['@sqlite.org/sqlite-wasm']
+	},
 	test: {
 		expect: { requireAssertions: true },
 		coverage: {

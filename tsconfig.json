@@ -7,6 +7,7 @@
 			"#lib": ["./src/lib/index.ts"],
 			"#lib/data": ["./src/lib/data/index.ts"],
 			"#lib/db": ["./src/lib/db/index.ts"],
+			"#lib/db-sqlite": ["./src/lib/db-sqlite/index.ts"],
 			"#lib/error": ["./src/lib/error.ts"],
 			"#lib/ui": ["./src/lib/ui/index.ts"],
 			"#lib/logger": ["./src/lib/logger.ts"],
@@ -27,5 +28,5 @@
 		"playwright.config.ts",
 		"capacitor.config.ts"
 	],
-	"exclude": ["src/service-worker.ts"]
+	"exclude": ["src/service-worker.ts", "src/lib/db-sqlite/worker/dedicated.worker.ts"]
 }

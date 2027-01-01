@@ -1,3 +1,5 @@
+// Separate tsconfig for the SvelteKit service worker (`lib: ["webworker"]`); `dom`
+// and `webworker` globals collide if included in the main `tsconfig.json` program.
 {
 	"extends": "$app/tsconfig",
 	"compilerOptions": {

@@ -1,0 +1,13 @@
+// Separate tsconfig for dedicated SQLite Web Workers (`lib: ["webworker"]`); `dom`
+// and `webworker` globals collide if included in the main `tsconfig.json` program.
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"skipLibCheck": true,
+		"types": [],
+		"lib": ["esnext", "webworker"]
+	},
+	"include": ["src/lib/db-sqlite/worker/**/*.ts"],
+	"exclude": []
+}

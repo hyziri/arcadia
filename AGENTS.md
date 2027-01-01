@@ -218,6 +218,12 @@ await expect(rejection).rejects.toThrow(/Update patch.*cannot be empty/);
 
 Note: If there is only a singular error case, then a simple `toThrow(ErrorType)` is sufficient.
 
+### Cross-Platform Tests
+
+- `playwright` for web E2E tests
+- `tauri-driver` for Linux/Windows E2E tests (macOS is not supported due to lack of a system WebDriver)
+- `maestro` for Android/iOS E2E tests
+
 ## Notes & Caveats
 
 - In `*.svelte` files, use `SvelteMap` instead of `Map` for mutable maps otherwise lint will warn against this. (`Found a mutable instance of the built-in Map class. Use SvelteMap instead. (eslint svelte/prefer-svelte-reactivity)`)

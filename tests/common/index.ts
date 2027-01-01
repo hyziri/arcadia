@@ -10,6 +10,27 @@ export { createTestDb, deleteTestDb } from './db';
 export type { TestDb } from './db';
 
 export {
+	createTestSqliteDb,
+	deleteOpfsSqliteStorage,
+	makeCommitRow,
+	makeGitBlobRow,
+	makeGitObjectRow,
+	makeMockSqliteDriver,
+	makeMockSqliteExecutor,
+	makeRefRow,
+	makeRepoRow,
+	makeTreeEntryRow,
+	makeTreeRow,
+	seedSqliteRepoAndRef
+} from './db-sqlite';
+export type {
+	CreateTestSqliteDbOptions,
+	MockSqliteDriver,
+	MockSqliteExecutor,
+	TestSqliteDb
+} from './db-sqlite';
+
+export {
 	DEFAULT_REPO_ID,
 	DEFAULT_REF_NAME,
 	DEFAULT_COMMIT_ID,
